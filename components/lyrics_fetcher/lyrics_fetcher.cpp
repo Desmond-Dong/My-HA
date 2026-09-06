@@ -5,6 +5,7 @@
 #include "esphome/core/log.h"
 
 #include <esp_http_client.h>
+#include <esp_crt_bundle.h>
 
 #include <cstring>
 
@@ -68,6 +69,10 @@ void LyricsFetcher::task_loop_() {
     cfg.timeout_ms = FETCH_TIMEOUT_MS;
     cfg.buffer_size = 4096;
     cfg.keep_alive_enable = false;
+    // Verify the server cert against the ESP-IDF certificate bundle. Without
+    // this, esp_http_client cannot complete the TLS handshake against
+    // https://lrclib.net and every request fails with "connect failed".
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;
 
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (client == nullptr) {

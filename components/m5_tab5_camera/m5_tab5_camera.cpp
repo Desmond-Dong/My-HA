@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <algorithm>
+#include <utility>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -48,13 +49,12 @@ static uint32_t esphome_quality_to_hw_quality(uint8_t quality) {
 // M5Tab5CameraImage
 // ---------------------------------------------------------------------------
 
-M5Tab5CameraImage::M5Tab5CameraImage(uint8_t *data, size_t length, uint8_t requesters)
-    : data_(data), length_(length), requesters_(requesters) {}
+M5Tab5CameraImage::M5Tab5CameraImage(uint8_t *data, size_t length, uint8_t requesters, Releaser releaser)
+    : data_(data), length_(length), requesters_(requesters), releaser_(std::move(releaser)) {}
 
 M5Tab5CameraImage::~M5Tab5CameraImage() {
-  if (data_ != nullptr) {
-    free(data_);
-    data_ = nullptr;
+  if (releaser_) {
+    releaser_(this);
   }
 }
 
@@ -98,7 +98,7 @@ M5Tab5Camera::M5Tab5Camera() : camera::Camera() {}
 M5Tab5Camera::~M5Tab5Camera() = default;
 
 void M5Tab5Camera::setup() {
-  ESP_LOGCONFIG(TAG, "Setting up M5Stack Tab5 camera (SC2356 via MIPI-CSI)...");
+  ESP_LOGCONFIG(TAG, "Setting up M5Stack Tab5 camera (SC202CS via MIPI-CSI)...");
   if (!init_camera_sensor_()) {
     ESP_LOGE(TAG, "Camera sensor init failed");
     this->mark_failed();
@@ -128,39 +128,81 @@ void M5Tab5Camera::loop() {
     if (now_diag - last_diag_ms >= 30000U) {
       last_diag_ms = now_diag;
       ESP_LOGI(TAG,
-               "stats: requesters=0 frames=%u failures=%u free_psram=%u "
+               "stats: requesters=%u frames=%u failures=%u drops=%u free_psram=%u "
                "(no stream/image requested yet - open the camera in HA)",
-               static_cast<unsigned>(frames_published_), static_cast<unsigned>(capture_failures_),
+               static_cast<unsigned>(active), static_cast<unsigned>(frames_published_),
+               static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_),
                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     }
     return;
   }
+  last_update_ = now;
 
-  size_t jpeg_len = 0;
-  uint8_t *jpeg = capture_jpeg_frame_(&jpeg_len);
-  if (jpeg == nullptr || jpeg_len == 0) {
-    // Avoid flooding HA logs while the capture/encode path is stabilised.
-    uint32_t now_ms = millis();
-    capture_failures_++;
-    stat_failures_ = capture_failures_;
-    if (now_ms - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "Frame capture failed (no frame dequeued or JPEG encode failed)");
-      last_capture_error_log_ = now_ms;
+  // Grab one raw RGB565 frame and hand the buffer to the encoder task. If the
+  // queue is full the previous frame is still being encoded, so we drop it and
+  // requeue the buffer immediately (keeps the pipeline live at target fps).
+  {
+    v4l2_buffer buf;
+    memset(&buf, 0, sizeof(buf));
+    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+    if (ioctl(camera_fd_, VIDIOC_DQBUF, &buf) < 0) {
+      uint32_t tm = millis();
+      if (tm - last_capture_error_log_ > 5000U) {
+        ESP_LOGW(TAG, "VIDIOC_DQBUF failed: %s", strerror(errno));
+        last_capture_error_log_ = tm;
+      }
+      return;
     }
-    return;
+    RawFrame rf;
+    rf.index = buf.index;
+    rf.bytesused = buf.bytesused;
+    if (xQueueSend(raw_queue_, &rf, 0) != pdTRUE) {
+      // Encoder busy -> requeue this buffer without encoding.
+      drops_queue_full_++;
+      uint32_t tm = millis();
+      if (tm - last_capture_error_log_ > 5000U) {
+        ESP_LOGW(TAG, "raw_queue full - dropping frame (total drops=%u)", (unsigned) drops_queue_full_);
+        last_capture_error_log_ = tm;
+      }
+      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
+    }
   }
 
-  last_update_ = now;
-  frames_published_++;
-  stat_frames_ = frames_published_;
-  publish_frame_(jpeg, jpeg_len);
+  // Drain completed JPEG frames from the encoder task and publish each one.
+  EncodedFrame ef;
+  while (xQueueReceive(jpeg_queue_, &ef, 0) == pdTRUE) {
+    if (ef.data == nullptr || ef.length == 0) {
+      // Re-return this pool slot to the free pool.
+      xSemaphoreGive(image_pool_free_);
+      continue;
+    }
+    frames_published_++;
+    stat_frames_ = frames_published_;
+    auto releaser = [this](M5Tab5CameraImage *img) {
+      (void)img;
+      xSemaphoreGive(this->image_pool_free_);
+    };
+    publish_frame_(ef.data, ef.length, std::move(releaser));
+  }
+
+  // Periodic stats while actively streaming so drops/jank are visible at runtime.
+  static uint32_t last_active_diag_ms = 0;
+  uint32_t now_active = millis();
+  if (now_active - last_active_diag_ms >= 10000U) {
+    last_active_diag_ms = now_active;
+    ESP_LOGI(TAG, "stats: requesters=%u frames=%u failures=%u drops=%u",
+             static_cast<unsigned>(active), static_cast<unsigned>(frames_published_),
+             static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_));
+  }
 }
 
 void M5Tab5Camera::dump_config() {
   ESP_LOGCONFIG(TAG, "M5Stack Tab5 Camera:");
-  ESP_LOGCONFIG(TAG, "  Frame size enum: %u", static_cast<uint32_t>(frame_size_));
+  ESP_LOGCONFIG(TAG, "  Frame size enum: %u", (unsigned) frame_size_);
   ESP_LOGCONFIG(TAG, "  JPEG quality: %u", jpeg_quality_);
   ESP_LOGCONFIG(TAG, "  Framerate: %u fps", framerate_);
+  ESP_LOGCONFIG(TAG, "  Driver fps: %u", (unsigned) driver_fps_);
 }
 
 camera::CameraImageReader *M5Tab5Camera::create_image_reader() {
@@ -290,21 +332,12 @@ bool M5Tab5Camera::init_camera_sensor_() {
       ESP_LOGW(TAG, "camera-tuning-v3: SC202CS IPA config not found");
     }
   }
-  // Suppress ISP verbose debug logs that flood the console at ~3ms intervals.
-  esp_log_level_set("esp_ipa_ian", ESP_LOG_WARN);
-  esp_log_level_set("esp_ipa_awb", ESP_LOG_WARN);
-  esp_log_level_set("esp_ipa_agc", ESP_LOG_WARN);
-  esp_log_level_set("esp_ipa_adn", ESP_LOG_WARN);
-  esp_log_level_set("esp_ipa_acc", ESP_LOG_WARN);
-  esp_log_level_set("isp_task", ESP_LOG_WARN);
-  // The SC202CS auto color-correction can compute a CCM channel > +4.0, which
-  // the P4 ISP rejects. The ISP keeps the previous CCM (harmless), but logs the
-  // rejection every frame -> blocking UART spam. Silence those tags like the
-  // official espp/m5stack-tab5 BSP does.
-  esp_log_level_set("ISP_CCM", ESP_LOG_NONE);
-  esp_log_level_set("ISP", ESP_LOG_NONE);
-  esp_log_level_set("isp_video", ESP_LOG_NONE);
-  esp_log_level_set("esp_video", ESP_LOG_NONE);
+  // NOTE: deliberately NOT suppressing the ESP-IDF ISP/IPA logs here. Hiding
+  // them would (a) sacrifice visibility into the true cause of jank/dropped
+  // frames and (b) mask whether colour/CCM is actually being applied. If these
+  // logs turn out to tax the USB-JTAG transport enough to drop frames, the
+  // correct fix is to raise the transport throughput / backpressure handling in
+  // the ESPHome logger, never to mute the driver.
 
   // 5. V4L2 capture setup
   // BSP_CAMERA_DEVICE = ESP_VIDEO_MIPI_CSI_DEVICE_NAME = "/dev/video0"
@@ -326,26 +359,38 @@ bool M5Tab5Camera::init_camera_sensor_() {
     }
   }
 
-  // Explicitly request RGB565 via S_FMT — this forces data through ISP debayer.
-  // Using G_FMT (driver default) may give raw unprocessed data.
+  // Official esp_video flow (simple_video_server example): G_FMT first. The
+  // sensor/ISP pipeline already runs the sdkconfig-selected sensor mode (MIPI
+  // RAW8 1280x720@30) and hands out the driver default format, with IPA
+  // processing (AWB/CCM/LSC from the official json) applied in hardware.
+  // S_FMT is only used to (a) normalise byte-swapped RGB565X to RGB565 and
+  // (b) apply a non-default user resolution; otherwise the driver default
+  // is kept untouched, exactly like the official example.
   v4l2_format fmt;
   memset(&fmt, 0, sizeof(fmt));
   fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-  fmt.fmt.pix.width = frame_width_;
-  fmt.fmt.pix.height = frame_height_;
-  fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
-  fmt.fmt.pix.field = V4L2_FIELD_NONE;
-  if (ioctl(camera_fd_, VIDIOC_S_FMT, &fmt) < 0) {
-    ESP_LOGW(TAG, "VIDIOC_S_FMT RGB565 %dx%d failed: %s", frame_width_, frame_height_, strerror(errno));
-    // Try native sensor resolution (1280x720) as fallback.
-    fmt.fmt.pix.width = 1280;
-    fmt.fmt.pix.height = 720;
+  if (ioctl(camera_fd_, VIDIOC_G_FMT, &fmt) < 0) {
+    ESP_LOGE(TAG, "VIDIOC_G_FMT failed: %s", strerror(errno));
+    return false;
+  }
+  if (fmt.fmt.pix.pixelformat == V4L2_PIX_FMT_RGB565X) {
+    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
     if (ioctl(camera_fd_, VIDIOC_S_FMT, &fmt) < 0) {
-      ESP_LOGW(TAG, "VIDIOC_S_FMT 1280x720 also failed, falling back to G_FMT: %s", strerror(errno));
+      ESP_LOGW(TAG, "VIDIOC_S_FMT RGB565X->RGB565 failed: %s", strerror(errno));
+    }
+  }
+  if (frame_width_ != (int) fmt.fmt.pix.width || frame_height_ != (int) fmt.fmt.pix.height) {
+    fmt.fmt.pix.width = frame_width_;
+    fmt.fmt.pix.height = frame_height_;
+    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
+    fmt.fmt.pix.field = V4L2_FIELD_NONE;
+    if (ioctl(camera_fd_, VIDIOC_S_FMT, &fmt) < 0) {
+      ESP_LOGW(TAG, "VIDIOC_S_FMT %dx%d failed: %s (keeping driver default)", frame_width_, frame_height_,
+               strerror(errno));
       memset(&fmt, 0, sizeof(fmt));
       fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
       if (ioctl(camera_fd_, VIDIOC_G_FMT, &fmt) < 0) {
-        ESP_LOGE(TAG, "VIDIOC_G_FMT also failed: %s", strerror(errno));
+        ESP_LOGE(TAG, "VIDIOC_G_FMT failed: %s", strerror(errno));
         return false;
       }
     }
@@ -355,24 +400,51 @@ bool M5Tab5Camera::init_camera_sensor_() {
   {
     uint32_t pf = fmt.fmt.pix.pixelformat;
     char fourcc[5] = {(char)(pf&0xFF),(char)((pf>>8)&0xFF),(char)((pf>>16)&0xFF),(char)((pf>>24)&0xFF),0};
-    ESP_LOGI(TAG, "Driver format: %dx%d %s stride=%d", frame_width_, frame_height_, fourcc, fmt.fmt.pix.bytesperline);
+    ESP_LOGI(TAG, "Driver format: %dx%d %s stride=%u", frame_width_, frame_height_, fourcc, (unsigned) fmt.fmt.pix.bytesperline);
   }
 
-  // Try hardware-level flip to avoid software rotation (non-fatal if unsupported).
+  // Read the driver's actual frame rate via VIDIOC_G_PARM, mirroring the
+  // official simple_video_server example (video->frame_rate = denom/num).
+  // This reveals whether the firmware is running at the sensor's native fps
+  // so any mismatch vs the configured framerate_ is visible, instead of us
+  // throttling to a guessed value.
   {
-    struct v4l2_control ctrl;
-    ctrl.id = V4L2_CID_HFLIP;
-    ctrl.value = 1;
-    if (ioctl(camera_fd_, VIDIOC_S_CTRL, &ctrl) == 0) {
-      ctrl.id = V4L2_CID_VFLIP;
-      ctrl.value = 1;
-      if (ioctl(camera_fd_, VIDIOC_S_CTRL, &ctrl) == 0) {
-        ESP_LOGI(TAG, "Sensor flip enabled via V4L2 - skipping software rotation");
-        sensor_hw_flip_ = true;
+    struct v4l2_streamparm sparm;
+    memset(&sparm, 0, sizeof(sparm));
+    sparm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (ioctl(camera_fd_, VIDIOC_G_PARM, &sparm) == 0) {
+      struct v4l2_fract *tp = &sparm.parm.capture.timeperframe;
+      if (tp->numerator != 0) {
+        driver_fps_ = (uint32_t)(tp->denominator / tp->numerator);
+        ESP_LOGI(TAG, "Driver frame rate: %u fps (configured framerate=%u)", (unsigned) driver_fps_,
+                 (unsigned) framerate_);
+      } else {
+        ESP_LOGW(TAG, "VIDIOC_G_PARM returned invalid timeperframe; cannot read driver fps");
       }
+    } else {
+      ESP_LOGW(TAG, "VIDIOC_G_PARM failed: %s (driver fps unknown)", strerror(errno));
     }
-    if (!sensor_hw_flip_) {
-      ESP_LOGI(TAG, "V4L2 flip not supported, will rotate in software");
+  }
+
+  // Set hardware VFLIP + HFLIP via extended controls (the MIPI-CSI driver only
+  // implements the ext_ctrls interface, not plain VIDIOC_S_CTRL).  Mirrors the
+  // official esp-bsp m5stack_tab5 example which uses VIDIOC_S_EXT_CTRLS.
+  {
+    struct v4l2_ext_control ctrl[2];
+    struct v4l2_ext_controls ctrls = {
+      .ctrl_class = V4L2_CID_USER_CLASS,
+      .count = 2,
+      .controls = ctrl,
+    };
+    ctrl[0].id   = V4L2_CID_HFLIP;
+    ctrl[0].value = 1;
+    ctrl[1].id   = V4L2_CID_VFLIP;
+    ctrl[1].value = 1;
+    if (ioctl(camera_fd_, VIDIOC_S_EXT_CTRLS, &ctrls) == 0) {
+      ESP_LOGI(TAG, "Sensor flip enabled via V4L2 ext_ctrls - skipping software rotation");
+      sensor_hw_flip_ = true;
+    } else {
+      ESP_LOGW(TAG, "V4L2 ext_ctrls flip failed (%s), will rotate in software", strerror(errno));
     }
   }
 
@@ -388,7 +460,7 @@ bool M5Tab5Camera::init_camera_sensor_() {
     return false;
   }
   num_buffers_ = req.count;
-  ESP_LOGI(TAG, "V4L2 buffers granted: %u", num_buffers_);
+  ESP_LOGI(TAG, "V4L2 buffers granted: %u", (unsigned) num_buffers_);
 
   v4l2_buffers_ = new V4L2Buffer[num_buffers_];
   for (uint32_t i = 0; i < num_buffers_; i++) {
@@ -399,18 +471,18 @@ bool M5Tab5Camera::init_camera_sensor_() {
     buf.index  = i;
 
     if (ioctl(camera_fd_, VIDIOC_QUERYBUF, &buf) < 0) {
-      ESP_LOGE(TAG, "VIDIOC_QUERYBUF[%u] failed: %s", i, strerror(errno));
+      ESP_LOGE(TAG, "VIDIOC_QUERYBUF[%u] failed: %s", (unsigned) i, strerror(errno));
       return false;
     }
     v4l2_buffers_[i].length = buf.length;
     v4l2_buffers_[i].start  = mmap(nullptr, buf.length, PROT_READ | PROT_WRITE, MAP_SHARED, camera_fd_, buf.m.offset);
     if (v4l2_buffers_[i].start == MAP_FAILED) {
-      ESP_LOGE(TAG, "mmap[%u] failed: %s", i, strerror(errno));
+      ESP_LOGE(TAG, "mmap[%u] failed: %s", (unsigned) i, strerror(errno));
       return false;
     }
 
     if (ioctl(camera_fd_, VIDIOC_QBUF, &buf) < 0) {
-      ESP_LOGE(TAG, "VIDIOC_QBUF[%u] failed: %s", i, strerror(errno));
+      ESP_LOGE(TAG, "VIDIOC_QBUF[%u] failed: %s", (unsigned) i, strerror(errno));
       return false;
     }
   }
@@ -420,7 +492,7 @@ bool M5Tab5Camera::init_camera_sensor_() {
     ESP_LOGE(TAG, "VIDIOC_STREAMON failed: %s", strerror(errno));
     return false;
   }
-  ESP_LOGI(TAG, "V4L2 streaming started (%u buffers)", num_buffers_);
+  ESP_LOGI(TAG, "V4L2 streaming started (%u buffers)", (unsigned) num_buffers_);
 
   // 6. Init hardware JPEG encoder
   {
@@ -440,7 +512,7 @@ bool M5Tab5Camera::init_camera_sensor_() {
     jpeg_out_buf_ = (uint8_t *)jpeg_alloc_encoder_mem(jpeg_out_buf_size_, &mem_cfg, &allocated_size);
     jpeg_out_buf_size_ = (uint32_t)allocated_size;
     if (jpeg_out_buf_ == nullptr) {
-      ESP_LOGE(TAG, "malloc JPEG outbuf (%u bytes) failed", jpeg_out_buf_size_);
+      ESP_LOGE(TAG, "malloc JPEG outbuf (%u bytes) failed", (unsigned) jpeg_out_buf_size_);
       return false;
     }
     if (!sensor_hw_flip_) {
@@ -451,7 +523,13 @@ bool M5Tab5Camera::init_camera_sensor_() {
         return false;
       }
     }
-    ESP_LOGI(TAG, "JPEG encoder ready, outbuf=%u bytes", jpeg_out_buf_size_);
+   ESP_LOGI(TAG, "JPEG encoder ready, outbuf=%u bytes", (unsigned) jpeg_out_buf_size_);
+  }
+
+  // Start the dedicated encoder task + JPEG delivery pool.
+  if (!init_encoder_task_()) {
+    ESP_LOGE(TAG, "encoder task init failed");
+    return false;
   }
 
   camera_started_ = true;
@@ -463,109 +541,142 @@ bool M5Tab5Camera::init_camera_sensor_() {
 // Capture + JPEG encode
 // ---------------------------------------------------------------------------
 
-uint8_t *M5Tab5Camera::capture_jpeg_frame_(size_t *out_len) {
-  *out_len = 0;
-  if (!camera_started_ || camera_fd_ < 0) {
-    return nullptr;
-  }
+// ---------------------------------------------------------------------------
+// Dedicated encoder task
+// ---------------------------------------------------------------------------
 
-  v4l2_buffer buf;
-  memset(&buf, 0, sizeof(buf));
-  buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-  buf.memory = V4L2_MEMORY_MMAP;
-
-  if (ioctl(camera_fd_, VIDIOC_DQBUF, &buf) < 0) {
-    uint32_t now = millis();
-    if (now - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "VIDIOC_DQBUF failed: %s", strerror(errno));
-      last_capture_error_log_ = now;
-    }
-    return nullptr;
-  }
-
-  uint8_t *raw = (uint8_t *)v4l2_buffers_[buf.index].start;
-  uint32_t raw_len = buf.bytesused;
-  uint32_t jpeg_len = 0;
-
-  if (raw == nullptr || raw_len == 0) {
-    uint32_t now = millis();
-    if (now - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "Dequeued empty frame: index=%u bytesused=%u", buf.index, raw_len);
-      last_capture_error_log_ = now;
-    }
-    ioctl(camera_fd_, VIDIOC_QBUF, &buf);
-    return nullptr;
-  }
-
-  // Rotate 180° to match UI orientation.
-  uint8_t *enc_src;
-  uint32_t enc_src_len;
-  if (sensor_hw_flip_) {
-    enc_src    = raw;
-    enc_src_len = raw_len;
-  } else {
-    // Row-wise reverse copy — ~10x faster than pixel-by-pixel loop.
-    uint16_t *src16 = (uint16_t *)raw;
-    uint16_t *dst16 = (uint16_t *)rgb565_convert_buf_;
-    for (int y = 0; y < frame_height_; y++) {
-      uint16_t *row_src = src16 + y * frame_width_;
-      uint16_t *row_dst = dst16 + (frame_height_ - 1 - y) * frame_width_;
-      std::reverse_copy(row_src, row_src + frame_width_, row_dst);
-    }
-    enc_src    = rgb565_convert_buf_;
-    enc_src_len = (uint32_t)frame_width_ * (uint32_t)frame_height_ * 2U;
-  }
-
-  jpeg_encode_cfg_t enc_cfg = {};
-  enc_cfg.height        = (uint32_t)frame_height_;
-  enc_cfg.width         = (uint32_t)frame_width_;
-  enc_cfg.src_type      = JPEG_ENCODE_IN_FORMAT_RGB565;
-  enc_cfg.sub_sample    = JPEG_DOWN_SAMPLING_YUV422;
-  enc_cfg.image_quality = esphome_quality_to_hw_quality(jpeg_quality_);
-
-  esp_err_t ret = jpeg_encoder_process(jpeg_enc_, &enc_cfg, enc_src, enc_src_len,
-                                       jpeg_out_buf_, jpeg_out_buf_size_, &jpeg_len);
-
-  // Re-queue immediately
-  ioctl(camera_fd_, VIDIOC_QBUF, &buf);
-
-  if (ret != ESP_OK) {
-    uint32_t now = millis();
-    if (now - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "jpeg_encoder_process failed: ret=%s raw_len=%u outbuf=%u %dx%d",
-               esp_err_to_name(ret), raw_len, jpeg_out_buf_size_, frame_width_, frame_height_);
-      last_capture_error_log_ = now;
-    }
-    return nullptr;
-  }
-
-  if (jpeg_len == 0) {
-    uint32_t now = millis();
-    if (now - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "jpeg_encoder_process returned zero-length JPEG: raw_len=%u %dx%d",
-               raw_len, frame_width_, frame_height_);
-      last_capture_error_log_ = now;
-    }
-    return nullptr;
-  }
-
-  uint8_t *out = (uint8_t *)heap_caps_malloc(jpeg_len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (out == nullptr) {
-    uint32_t now = millis();
-    if (now - last_capture_error_log_ > 5000U) {
-      ESP_LOGW(TAG, "heap_caps_malloc failed for output JPEG copy: len=%u", jpeg_len);
-      last_capture_error_log_ = now;
-    }
-    return nullptr;
-  }
-  memcpy(out, jpeg_out_buf_, jpeg_len);
-  *out_len = jpeg_len;
-  return out;
+void M5Tab5Camera::encoder_task_entry_(void *arg) {
+  static_cast<M5Tab5Camera *>(arg)->encoder_task_loop_();
 }
 
-void M5Tab5Camera::publish_frame_(uint8_t *data, size_t length) {
+void M5Tab5Camera::encoder_task_loop_() {
+  ESP_LOGI(TAG, "encoder task started");
+  for (;;) {
+    RawFrame rf;
+    if (xQueueReceive(raw_queue_, &rf, portMAX_DELAY) != pdTRUE) {
+      continue;
+    }
+    if (encoder_quit_) {
+      vTaskDelete(nullptr);
+    }
+
+    // Encode the raw RGB565 frame. jpeg_out_buf_ is written in place by the
+    // hardware JPEG engine. The V4L2 buffer handed to us by the queue is only
+    // returned (QBUF) after encoding has finished, so the driver never
+    // overwrites the raw pixels while we read them.
+    uint8_t *raw = (uint8_t *)v4l2_buffers_[rf.index].start;
+    if (raw == nullptr || rf.bytesused == 0) {
+      v4l2_buffer buf;
+      memset(&buf, 0, sizeof(buf));
+      buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+      buf.memory = V4L2_MEMORY_MMAP;
+      buf.index  = rf.index;
+      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
+      continue;
+    }
+
+    // Rotate 180° to match UI orientation (only if sensor flip not available).
+    uint8_t *enc_src    = raw;
+    uint32_t enc_src_len = rf.bytesused;
+    if (!sensor_hw_flip_) {
+      uint16_t *src16 = (uint16_t *)raw;
+      uint16_t *dst16 = (uint16_t *)rgb565_convert_buf_;
+      for (int y = 0; y < frame_height_; y++) {
+        uint16_t *row_src = src16 + y * frame_width_;
+        uint16_t *row_dst = dst16 + (frame_height_ - 1 - y) * frame_width_;
+        std::reverse_copy(row_src, row_src + frame_width_, row_dst);
+      }
+      enc_src     = rgb565_convert_buf_;
+      enc_src_len = (uint32_t)frame_width_ * (uint32_t)frame_height_ * 2U;
+    }
+
+    uint32_t jpeg_len = 0;
+    jpeg_encode_cfg_t enc_cfg = {};
+    enc_cfg.height        = (uint32_t)frame_height_;
+    enc_cfg.width         = (uint32_t)frame_width_;
+    enc_cfg.src_type      = JPEG_ENCODE_IN_FORMAT_RGB565;
+    enc_cfg.sub_sample    = JPEG_DOWN_SAMPLING_YUV422;
+    enc_cfg.image_quality = esphome_quality_to_hw_quality(jpeg_quality_);
+
+    esp_err_t ret = jpeg_encoder_process(jpeg_enc_, &enc_cfg, enc_src, enc_src_len,
+                                         jpeg_out_buf_, jpeg_out_buf_size_, &jpeg_len);
+
+    // Encoding done (success or not) - safe to return the V4L2 buffer now.
+    {
+      v4l2_buffer buf;
+      memset(&buf, 0, sizeof(buf));
+      buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+      buf.memory = V4L2_MEMORY_MMAP;
+      buf.index  = rf.index;
+      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
+    }
+
+    if (ret != ESP_OK || jpeg_len == 0) {
+      capture_failures_++;
+      stat_failures_ = capture_failures_;
+      uint32_t tm = millis();
+      if (tm - last_capture_error_log_ > 5000U) {
+        ESP_LOGW(TAG, "jpeg_encoder_process failed: ret=%s len=%u", esp_err_to_name(ret), (unsigned) jpeg_len);
+        last_capture_error_log_ = tm;
+      }
+      continue;
+    }
+
+    // Take a free pool slot (drop frame if none available - keeps latency low).
+    if (xSemaphoreTake(image_pool_free_, 0) != pdTRUE) {
+      drops_queue_full_++;
+      uint32_t tm = millis();
+      if (tm - last_capture_error_log_ > 5000U) {
+        ESP_LOGW(TAG, "image pool full - dropping frame (total drops=%u)", (unsigned) drops_queue_full_);
+        last_capture_error_log_ = tm;
+      }
+      continue;
+    }
+    uint32_t slot = image_pool_slot_taken_ = (image_pool_slot_taken_ + 1) % kImagePoolSize;
+
+    EncodedFrame ef;
+    ef.data   = image_pool_ + slot * image_pool_slot_size_;
+    ef.length = jpeg_len;
+    ef.slot   = slot;
+    memcpy(ef.data, jpeg_out_buf_, jpeg_len);
+    xQueueSend(jpeg_queue_, &ef, 0);
+  }
+}
+
+bool M5Tab5Camera::init_encoder_task_() {
+  image_pool_slot_size_ = jpeg_out_buf_size_;  // each slot must fit the largest JPEG
+  image_pool_ = (uint8_t *)heap_caps_malloc((size_t)image_pool_slot_size_ * kImagePoolSize,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (image_pool_ == nullptr) {
+    ESP_LOGE(TAG, "malloc image pool (%u x %u bytes) failed", (unsigned)kImagePoolSize,
+             (unsigned)image_pool_slot_size_);
+    return false;
+  }
+  image_pool_free_ = xSemaphoreCreateCounting(kImagePoolSize, kImagePoolSize);
+  if (image_pool_free_ == nullptr) {
+    ESP_LOGE(TAG, "xSemaphoreCreateCounting failed");
+    return false;
+  }
+  raw_queue_  = xQueueCreate(num_buffers_, sizeof(RawFrame));
+  jpeg_queue_ = xQueueCreate(2, sizeof(EncodedFrame));
+  if (raw_queue_ == nullptr || jpeg_queue_ == nullptr) {
+    ESP_LOGE(TAG, "queue create failed");
+    return false;
+  }
+
+  BaseType_t ok = xTaskCreatePinnedToCore(encoder_task_entry_, "m5tab5_jpeg",
+                                          8192, this, 5, &encoder_task_, 0);
+  if (ok != pdPASS) {
+    ESP_LOGE(TAG, "encoder task create failed");
+    return false;
+  }
+  ESP_LOGI(TAG, "encoder task created (priority 5, core 0)");
+  return true;
+}
+
+void M5Tab5Camera::publish_frame_(uint8_t *data, size_t length, M5Tab5CameraImage::Releaser releaser) {
   uint8_t requesters = single_requesters_.load() | stream_requesters_.load();
-  current_image_ = std::make_shared<M5Tab5CameraImage>(data, length, requesters);
+  current_image_ = std::make_shared<M5Tab5CameraImage>(data, length, requesters, std::move(releaser));
 
   for (auto *listener : listeners_) {
     listener->on_camera_image(current_image_);

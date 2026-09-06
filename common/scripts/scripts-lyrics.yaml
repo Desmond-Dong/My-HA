@@ -7,10 +7,16 @@ lyrics_fetcher:
   id: lyrics_fetch
   on_result:
     - lambda: |-
-        if (x.empty()) return;
+        if (x.empty()) {
+          ESP_LOGW("lyrics", "fetch returned empty body");
+          return;
+        }
         JsonDocument doc = json::parse_json(x);
         JsonArray array = doc.as<JsonArray>();
-        if (array.isNull()) return;
+        if (array.isNull()) {
+          ESP_LOGW("lyrics", "fetch result was not a JSON array");
+          return;
+        }
         uint32_t duration_ms = id(sendspin_hub).get_track_duration_ms();
         const char* best_synced = nullptr;
         float best_delta = 1e9f;
@@ -37,11 +43,15 @@ lyrics_fetcher:
           id(lyrics_current_index) = -1;
           lv_obj_clear_flag(id(lyrics_bar), LV_OBJ_FLAG_HIDDEN);
           id(lyrics_loop)->execute();
+          ESP_LOGI("lyrics", "lyrics found (%u bytes)", (unsigned) strnlen(best_synced, 8192));
+        } else {
+          ESP_LOGW("lyrics", "no sync lyrics in lrclib response (%u items)", (unsigned) array.size());
         }
   on_error:
     - logger.log:
         level: WARN
-        format: "lyrics fetch failed"
+        format: "lyrics fetch failed: %s"
+        args: [ 'x.c_str()' ]
 
 script:
   - id: fetch_lyrics

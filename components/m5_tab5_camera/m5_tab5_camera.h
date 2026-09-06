@@ -3,7 +3,11 @@
 #ifdef USE_ESP32
 
 #include <atomic>
+#include <functional>
 #include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/components/camera/camera.h"
@@ -15,6 +19,26 @@ typedef struct jpeg_encoder_t *jpeg_encoder_handle_t;
 namespace esphome::m5_tab5_camera {
 
 class M5Tab5Camera;
+
+/* A JPEG output buffer in the fixed pool. Freed automatically when the
+ * CameraImage that owns it is destroyed (returned to the pool). */
+class M5Tab5CameraImage : public camera::CameraImage {
+ public:
+  using Releaser = std::function<void(M5Tab5CameraImage *)>;
+
+  M5Tab5CameraImage(uint8_t *data, size_t length, uint8_t requester, Releaser releaser = {});
+  ~M5Tab5CameraImage() override;
+
+  uint8_t *get_data_buffer() override;
+  size_t get_data_length() override;
+  bool was_requested_by(camera::CameraRequester requester) const override;
+
+ protected:
+  uint8_t *data_{nullptr};
+  size_t length_{0};
+  uint8_t requesters_{0};
+  Releaser releaser_;
+};
 
 enum M5Tab5CameraFrameSize {
   M5_TAB5_CAMERA_SIZE_400X296,
@@ -32,20 +56,17 @@ struct V4L2Buffer {
   size_t length;
 };
 
-/* ---------------- CameraImage class ---------------- */
-class M5Tab5CameraImage : public camera::CameraImage {
- public:
-  M5Tab5CameraImage(uint8_t *data, size_t length, uint8_t requester);
-  ~M5Tab5CameraImage() override;
+/* Message carried from the main loop to the encoder task. */
+struct RawFrame {
+  uint32_t index;       // V4L2 queued buffer index (owned by encoder until requeued)
+  uint32_t bytesused;   // valid payload length in that buffer
+};
 
-  uint8_t *get_data_buffer() override;
-  size_t get_data_length() override;
-  bool was_requested_by(camera::CameraRequester requester) const override;
-
- protected:
-  uint8_t *data_{nullptr};
-  size_t length_{0};
-  uint8_t requesters_{0};
+/* Message returned from the encoder task to the main loop. */
+struct EncodedFrame {
+  uint8_t *data;        // pointer into the fixed image pool
+  size_t   length;      // JPEG byte length
+  uint32_t slot;        // pool slot index, returned on image destruction
 };
 
 /* ---------------- CameraImageReader class ---------------- */
@@ -91,11 +112,14 @@ class M5Tab5Camera : public camera::Camera {
   void add_listener(camera::CameraListener *listener) override { listeners_.push_back(listener); }
   camera::CameraImageReader *create_image_reader() override;
 
+  static void encoder_task_entry_(void *arg);
+  void encoder_task_loop_();
+  bool init_encoder_task_();
+
  protected:
   /* internals */
   bool init_camera_sensor_();
-  uint8_t *capture_jpeg_frame_(size_t *out_len);
-  void publish_frame_(uint8_t *data, size_t length);
+  void publish_frame_(uint8_t *data, size_t length, M5Tab5CameraImage::Releaser releaser);
 
   /* configuration */
   M5Tab5CameraFrameSize frame_size_{M5_TAB5_CAMERA_SIZE_800X600};
@@ -111,6 +135,8 @@ class M5Tab5Camera : public camera::Camera {
    uint32_t last_capture_error_log_{0};
    uint32_t frames_published_{0};
    uint32_t capture_failures_{0};
+   uint32_t drops_queue_full_{0};   // frames dropped because raw queue / pool full
+   uint32_t driver_fps_{0};         // fps reported by the driver via VIDIOC_G_PARM
    bool camera_started_{false};
 
   /* V4L2 capture state */
@@ -126,6 +152,20 @@ class M5Tab5Camera : public camera::Camera {
   uint8_t *jpeg_out_buf_{nullptr};
   uint32_t jpeg_out_buf_size_{0};
   uint8_t *rgb565_convert_buf_{nullptr};
+
+  /* Dedicated encoder task that offloads rotation + JPEG hardware encoding
+   * from the ESPHome main loop so the UI/network/diagnostics stay responsive. */
+  TaskHandle_t encoder_task_{nullptr};
+  QueueHandle_t raw_queue_{nullptr};    // main -> encoder: RawFrame
+  QueueHandle_t jpeg_queue_{nullptr};   // encoder -> main: EncodedFrame
+  int encoder_quit_{0};
+
+  /* Fixed JPEG delivery pool (eliminates per-frame malloc/memcpy). */
+  static constexpr uint32_t kImagePoolSize = 3;
+  uint8_t *image_pool_{nullptr};
+  size_t image_pool_slot_size_{0};
+  uint32_t image_pool_slot_taken_{0};
+  SemaphoreHandle_t image_pool_free_{nullptr};
 };
 
 }  // namespace esphome::m5_tab5_camera

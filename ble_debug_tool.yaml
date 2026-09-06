@@ -1,0 +1,299 @@
+# ==============================================================================
+# BLE 调试工具 (功能对标 https://ble.doiot.cn/)
+# 通过 ESPHome 原生 Web 界面实现:
+#   - BLE 扫描（设备名称 / MAC / 信号强度 / 广播服务UUID，按信号排序）
+#   - 连接任意 BLE 设备（支持输入 MAC 或扫描列表序号，意外断开自动重连）
+#   - 自动服务发现（GATT Services / Characteristics 及属性徽章）
+#   - 数据收发终端（TEXT / HEX 格式，追加换行符 CRLF/CR/LF）
+#   - 读特征 / Notify-Indicate 订阅监听（连接后自动订阅）
+#
+# 使用: 浏览器打开 http://<设备IP>/ 即可操作
+# ==============================================================================
+substitutions:
+  name: ble-debug-tool
+  friendly_name: BLE调试工具
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.6.0
+
+esp32:
+  board: seeed_xiao_esp32s3
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP_TASK_WDT_TIMEOUT_S: "10"
+
+external_components:
+  - source: components
+    components: [ble_debug]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name} 热点"
+
+captive_portal:
+
+api:
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+logger:
+  level: INFO
+
+web_server:
+  port: 80
+  version: 3
+  sorting_groups:
+    - id: sg_scan
+      name: "① BLE 扫描"
+      sorting_weight: 10
+    - id: sg_connect
+      name: "② 连接控制"
+      sorting_weight: 20
+    - id: sg_service
+      name: "③ 服务与特征"
+      sorting_weight: 30
+    - id: sg_tx
+      name: "④ 数据发送"
+      sorting_weight: 40
+    - id: sg_rx
+      name: "⑤ 收发日志"
+      sorting_weight: 50
+
+time:
+  - platform: sntp
+    id: sntp_time
+
+# ----------------------------- BLE 组件 -----------------------------
+ble_debug:
+  id: ble_tool
+  status_sensor: ts_status
+  scan_results_sensor: ts_scan
+  services_sensor: ts_services
+  terminal_sensor: ts_log
+  notify_switch: sw_notify
+  time_id: sntp_time
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+    continuous: false   # 手动点击"开始扫描"才扫描
+    duration: 30s
+
+# ----------------------------- 实体定义 -----------------------------
+button:
+  - platform: template
+    name: "开始扫描 Scan"
+    id: btn_scan_start
+    icon: mdi:bluetooth-search
+    web_server:
+      sorting_group_id: sg_scan
+      sorting_weight: 10
+    on_press:
+      - lambda: id(ble_tool)->start_scan_cmd();
+
+  - platform: template
+    name: "停止扫描 Stop"
+    id: btn_scan_stop
+    icon: mdi:stop-circle-outline
+    web_server:
+      sorting_group_id: sg_scan
+      sorting_weight: 20
+    on_press:
+      - lambda: id(ble_tool)->stop_scan_cmd();
+
+  - platform: template
+    name: "连接设备 Connect"
+    id: btn_connect
+    icon: mdi:link-variant
+    web_server:
+      sorting_group_id: sg_connect
+      sorting_weight: 30
+    on_press:
+      - lambda: id(ble_tool)->request_connect(id(txt_mac).state);
+
+  - platform: template
+    name: "断开连接 Disconnect"
+    id: btn_disconnect
+    icon: mdi:link-off
+    web_server:
+      sorting_group_id: sg_connect
+      sorting_weight: 40
+    on_press:
+      - lambda: id(ble_tool)->request_disconnect();
+
+  - platform: template
+    name: "读取特征 Read"
+    id: btn_read
+    icon: mdi:download
+    web_server:
+      sorting_group_id: sg_service
+      sorting_weight: 50
+    on_press:
+      - lambda: id(ble_tool)->read_characteristic_cmd(id(txt_svc).state, id(txt_chr).state);
+
+  - platform: template
+    name: "发送数据 Send"
+    id: btn_send
+    icon: mdi:send
+    web_server:
+      sorting_group_id: sg_tx
+      sorting_weight: 40
+    on_press:
+      - lambda: |-
+          id(ble_tool)->send_data(id(txt_tx).state, id(sel_fmt).current_option().str() == "HEX",
+                                  id(sel_newline).current_option().str(), id(txt_svc).state,
+                                  id(txt_chr).state);
+
+  - platform: template
+    name: "清空日志 ClearLog"
+    id: btn_clear
+    icon: mdi:broom
+    web_server:
+      sorting_group_id: sg_rx
+      sorting_weight: 20
+    on_press:
+      - lambda: id(ble_tool)->clear_log();
+
+text:
+  - platform: template
+    name: "设备MAC或序号 MAC"
+    id: txt_mac
+    icon: mdi:barcode
+    optimistic: true
+    restore_value: true
+    min_length: 0
+    max_length: 17
+    mode: text
+    initial_value: ""
+    web_server:
+      sorting_group_id: sg_connect
+      sorting_weight: 20
+
+  - platform: template
+    name: "服务UUID留空自动 Svc"
+    id: txt_svc
+    icon: mdi:identifier
+    optimistic: true
+    restore_value: true
+    min_length: 0
+    max_length: 36
+    mode: text
+    initial_value: ""
+    web_server:
+      sorting_group_id: sg_service
+      sorting_weight: 10
+
+  - platform: template
+    name: "特征UUID留空自动 Chr"
+    id: txt_chr
+    icon: mdi:identifier
+    optimistic: true
+    restore_value: true
+    min_length: 0
+    max_length: 36
+    mode: text
+    initial_value: ""
+    web_server:
+      sorting_group_id: sg_service
+      sorting_weight: 20
+
+  - platform: template
+    name: "发送内容 TxData"
+    id: txt_tx
+    icon: mdi:console
+    optimistic: true
+    restore_value: true
+    min_length: 0
+    max_length: 200
+    mode: text
+    initial_value: ""
+    web_server:
+      sorting_group_id: sg_tx
+      sorting_weight: 10
+
+select:
+  - platform: template
+    name: "发送格式 TxFormat"
+    id: sel_fmt
+    icon: mdi:swap-horizontal
+    optimistic: true
+    restore_value: true
+    options:
+      - "TEXT"
+      - "HEX"
+    initial_option: "TEXT"
+    web_server:
+      sorting_group_id: sg_tx
+      sorting_weight: 20
+
+  - platform: template
+    name: "追加换行符 Newline"
+    id: sel_newline
+    icon: mdi:keyboard-return
+    optimistic: true
+    restore_value: true
+    options:
+      - "无"
+      - "CRLF"
+      - "CR"
+      - "LF"
+    initial_option: "无"
+    web_server:
+      sorting_group_id: sg_tx
+      sorting_weight: 30
+
+switch:
+  - platform: template
+    name: "Notify监听 NotifySw"
+    id: sw_notify
+    icon: mdi:radio-tower
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    web_server:
+      sorting_group_id: sg_service
+      sorting_weight: 30
+    turn_on_action:
+      - lambda: id(ble_tool)->set_notify_cmd(true, id(txt_svc).state, id(txt_chr).state);
+    turn_off_action:
+      - lambda: id(ble_tool)->set_notify_cmd(false, id(txt_svc).state, id(txt_chr).state);
+
+text_sensor:
+  - platform: template
+    name: "扫描结果 ScanResults"
+    id: ts_scan
+    icon: mdi:format-list-bulleted
+    web_server:
+      sorting_group_id: sg_scan
+      sorting_weight: 30
+
+  - platform: template
+    name: "连接状态 Status"
+    id: ts_status
+    icon: mdi:bluetooth-connect
+    web_server:
+      sorting_group_id: sg_connect
+      sorting_weight: 10
+
+  - platform: template
+    name: "服务与特征列表 Services"
+    id: ts_services
+    icon: mdi:file-tree
+    web_server:
+      sorting_group_id: sg_service
+      sorting_weight: 40
+
+  - platform: template
+    name: "收发日志 Log"
+    id: ts_log
+    icon: mdi:console-line
+    web_server:
+      sorting_group_id: sg_rx
+      sorting_weight: 10

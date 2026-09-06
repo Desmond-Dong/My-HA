@@ -8,10 +8,17 @@ Hardware (per M5Stack Tab5 official docs):
 
 Endpoints served by ESPHome's web_server component (same port, no extra
 HTTP server instance):
-  - REST       POST /rs485/tx    send raw bytes to the bus (body = raw bytes)
-  - REST       GET  /rs485/rx    read buffered bytes ({n, hex}, ?raw=1, ?clear=0)
+  - REST       POST /rs485/tx      send raw bytes to the bus (body = raw bytes)
+  - REST       GET  /rs485/rx      read buffered bytes ({n, hex}, ?raw=1, ?clear=0)
   - REST       GET  /rs485/status  configuration + counters (JSON)
-  - Web page   GET  /rs485/      polling console page
+  - REST       POST /rs485/config  runtime UART config (JSON string fields)
+  - Web page   GET  /rs485/        polling console page
+
+IMPORTANT: ESPHome's IDF web server only routes a raw POST body to
+AsyncWebHandler::handleBody() when the request has a non-form Content-Type
+header. Clients MUST send "Content-Type: application/octet-stream" on
+POST /rs485/tx (and /rs485/config) or the body is never delivered and
+nothing is written to the bus (the console page already does this).
 Requires the `web_server` component (auto-loaded).
 """
 

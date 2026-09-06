@@ -1,5 +1,5 @@
 font:
-  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/master/fonts/materialdesignicons-webfont.ttf"
+  - file: "common/fonts/materialdesignicons-webfont.ttf"
     id: extra_icon
     size: 48
     bpp: 2
@@ -280,12 +280,12 @@ font:
     size: 30
     glyphs: "°CF"
 
-  - file: https://raw.githubusercontent.com/rbtdev/spiroplot/master/fonts/DSEG7/Classic-MINI/DSEG7ClassicMini-Bold.ttf
+  - file: common/fonts/DSEG7ClassicMini-Bold.ttf
     id: font_7seg
     size: 50
     glyphs: "0123456789:- "
 
-  - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/refs/heads/master/fonts/materialdesignicons-webfont.ttf
+  - file: common/fonts/materialdesignicons-webfont.ttf
     id: font_mdi_weather
     size: 76
     glyphs:
@@ -298,7 +298,7 @@ font:
       - "\U000F0598"
       - "\U000F0599"
 
-  - file: https://github.com/Templarian/MaterialDesign-Webfont/raw/refs/heads/master/fonts/materialdesignicons-webfont.ttf
+  - file: common/fonts/materialdesignicons-webfont.ttf
     id: font_mdi_controls
     size: 44
     glyphs:

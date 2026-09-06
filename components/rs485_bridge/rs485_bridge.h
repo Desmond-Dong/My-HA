@@ -77,6 +77,33 @@ class Rs485Bridge : public Component {
 
   bool write_bytes_val(const uint8_t *data, size_t len);
   void push_rx(const uint8_t *data, size_t len);
+
+  /// Validate a new UART configuration and queue it for application
+  /// (called from the httpd task). Only cheap fixed-buffer parsing happens
+  /// here: the httpd task stack is ~4 KB and must never see std::string,
+  /// logging or uart calls. Actual application happens in apply_pending_config_()
+  /// on the main loop task. Returns false and fills `error` on invalid input.
+  bool request_config(uint32_t baud, float stop_bits, int data_bits, const char *parity,
+                      char *error, size_t error_len);
+
+  /// Apply a validated UART configuration directly (main loop task only).
+  /// Returns false and fills `error` when an uart_set_* call fails.
+  bool apply_config_now(uint32_t baud, float stop_bits, int data_bits, const char *parity,
+                        char *error, size_t error_len);
+
+  void apply_pending_config_();
+
+ protected:
+  // Pending config handed over from the httpd task to the main loop task.
+  struct PendingUartConfig {
+    uint32_t baud_rate;
+    float stop_bits;
+    int data_bits;
+    char parity[8];
+  };
+  PendingUartConfig pending_cfg_{};
+  SemaphoreHandle_t cfg_mutex_{nullptr};
+  volatile bool pending_cfg_valid_{false};
 };
 
 }  // namespace rs485_bridge
