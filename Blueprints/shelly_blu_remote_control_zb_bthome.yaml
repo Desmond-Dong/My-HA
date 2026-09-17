@@ -1,0 +1,618 @@
+blueprint:
+  name: Shelly BLU Remote Control ZB - BTHome 4-Channel Device Switcher
+  description: >-
+    Control up to 4 different devices with your Shelly BLU Remote Control ZB
+    via the BTHome (Bluetooth) integration.
+
+    按 < > 键切换通道 (0->1->2->3->0)，蓝图读取 sensor.*_channel 判断当前通道。
+    每个通道只需选择一个设备 + 一个滚轮步进条，按键和滚轮自动按该设备类型工作：
+    - 左键(按键1) = 开，右键(按键2) = 关
+      （灯/开关/风扇/播放器/空调/辅助开关/脚本 -> turn_on/turn_off；
+        窗帘 -> open_cover/close_cover）
+    - 滚轮 = 按设备类型自动调节（左旋增、右旋减）：
+        灯 light      -> 明暗（步进×2.55）
+        窗帘 cover    -> 开合%（步进直接为位置百分比，自动限制 0-100）
+        多媒体 media_player -> 音量（步进×0.01）
+        空调 climate  -> 温度（步进×0.1）
+      步进条范围 1-100，默认 10：灯=每格约25亮度、窗帘=每格10%、音量=每格0.10、温度=每格1.0。
+      方向不符可在 YAML 里把 sign 互换。
+
+    ## 使用说明
+    1. 以 BTHome 模式配对遥控器（任意键快速按 4 次）。
+    2. 在 "遥控器设置" 标签选择 4 个实体：event.*_button_1、event.*_button_2、
+       event.*_dimmer、sensor.*_channel。
+    3. 在 "通道 0"~"通道 3" 标签为每个通道选择一个设备，并可单独设置该通道的滚轮步进。
+    4. 未使用的通道留空即可。
+
+  source_url: https://github.com/your-repo/shelly_blu_remote_control_zb_bthome.yaml
+  domain: automation
+  homeassistant:
+    min_version: "2024.6.0"
+
+  input:
+    # ------------------------------------------------------------------
+    # 遥控器设置
+    # ------------------------------------------------------------------
+    setup:
+      name: 遥控器设置
+      icon: mdi:remote
+      input:
+        button1_event:
+          name: 左键 事件实体
+          description: event.*_button_1（左键 = 开）
+          selector:
+            entity:
+              domain: event
+        button2_event:
+          name: 右键 事件实体
+          description: event.*_button_2（右键 = 关）
+          selector:
+            entity:
+              domain: event
+        dimmer_event:
+          name: 滚轮事件实体
+          description: event.*_dimmer
+          selector:
+            entity:
+              domain: event
+        channel_sensor:
+          name: 通道传感器
+          description: sensor.*_channel (0-3)
+          selector:
+            entity:
+              domain: sensor
+        b1_event_type:
+          name: 左键 事件类型
+          description: 触发左键(event_type)，通常 press（仅响应单击）
+          selector:
+            text:
+              multiline: false
+          default: press
+        b2_event_type:
+          name: 右键 事件类型
+          description: 触发右键(event_type)，通常 press
+          selector:
+            text:
+              multiline: false
+          default: press
+
+    # ------------------------------------------------------------------
+    # 通道 0
+    # ------------------------------------------------------------------
+    channel_0:
+      name: 通道 0
+      icon: mdi:numeric-0-circle
+      input:
+        ch0_device:
+          name: 设备
+          description: 通道0 左键开、右键关；滚轮按类型调节（可留空）
+          selector:
+            entity:
+              domain:
+                - light
+                - switch
+                - cover
+                - fan
+                - media_player
+                - climate
+                - input_boolean
+                - script
+          default: ""
+        ch0_step:
+          name: 滚轮步进
+          description: 通道0 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+          default: 10
+
+    # ------------------------------------------------------------------
+    # 通道 1
+    # ------------------------------------------------------------------
+    channel_1:
+      name: 通道 1
+      icon: mdi:numeric-1-circle
+      input:
+        ch1_device:
+          name: 设备
+          description: 通道1 左键开、右键关；滚轮按类型调节（可留空）
+          selector:
+            entity:
+              domain:
+                - light
+                - switch
+                - cover
+                - fan
+                - media_player
+                - climate
+                - input_boolean
+                - script
+          default: ""
+        ch1_step:
+          name: 滚轮步进
+          description: 通道1 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+          default: 10
+
+    # ------------------------------------------------------------------
+    # 通道 2
+    # ------------------------------------------------------------------
+    channel_2:
+      name: 通道 2
+      icon: mdi:numeric-2-circle
+      input:
+        ch2_device:
+          name: 设备
+          description: 通道2 左键开、右键关；滚轮按类型调节（可留空）
+          selector:
+            entity:
+              domain:
+                - light
+                - switch
+                - cover
+                - fan
+                - media_player
+                - climate
+                - input_boolean
+                - script
+          default: ""
+        ch2_step:
+          name: 滚轮步进
+          description: 通道2 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+          default: 10
+
+    # ------------------------------------------------------------------
+    # 通道 3
+    # ------------------------------------------------------------------
+    channel_3:
+      name: 通道 3
+      icon: mdi:numeric-3-circle
+      input:
+        ch3_device:
+          name: 设备
+          description: 通道3 左键开、右键关；滚轮按类型调节（可留空）
+          selector:
+            entity:
+              domain:
+                - light
+                - switch
+                - cover
+                - fan
+                - media_player
+                - climate
+                - input_boolean
+                - script
+          default: ""
+        ch3_step:
+          name: 滚轮步进
+          description: 通道3 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+          default: 10
+
+mode: queued
+max: 100
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    entity_id: !input button1_event
+    id: b1
+  - platform: state
+    entity_id: !input button2_event
+    id: b2
+  - platform: state
+    entity_id: !input dimmer_event
+    id: dim
+
+action:
+  - variables:
+      sensor_channel: !input channel_sensor
+      ch_state: "{{ states(sensor_channel) | int(-1) }}"
+      evt: "{{ trigger.to_state.attributes.get('event_type', '') }}"
+      steps: "{{ trigger.to_state.attributes.get('steps', 0) | int(0) }}"
+      b1_match: !input b1_event_type
+      b2_match: !input b2_event_type
+      sign: "{{ 1 if evt == 'rotate_left' else -1 }}"
+      ch0_step_v: !input ch0_step
+      ch1_step_v: !input ch1_step
+      ch2_step_v: !input ch2_step
+      ch3_step_v: !input ch3_step
+      # 按所选设备类型自动换算滚轮步进（含方向 sign）
+      # 灯 light: 步进×2.55 -> 0-255 亮度 ; 窗帘 cover: 步进 -> 位置%
+      # 播放器 media_player: 步进×0.01 -> 音量 ; 空调 climate: 步进×0.1 -> 温度
+      delta_bri_0: "{{ steps * ch0_step_v * 2.55 * sign }}"
+      delta_pos_0: "{{ steps * ch0_step_v * sign }}"
+      delta_vol_0: "{{ steps * ch0_step_v * 0.01 * sign }}"
+      delta_temp_0: "{{ steps * ch0_step_v * 0.1 * sign }}"
+      delta_bri_1: "{{ steps * ch1_step_v * 2.55 * sign }}"
+      delta_pos_1: "{{ steps * ch1_step_v * sign }}"
+      delta_vol_1: "{{ steps * ch1_step_v * 0.01 * sign }}"
+      delta_temp_1: "{{ steps * ch1_step_v * 0.1 * sign }}"
+      delta_bri_2: "{{ steps * ch2_step_v * 2.55 * sign }}"
+      delta_pos_2: "{{ steps * ch2_step_v * sign }}"
+      delta_vol_2: "{{ steps * ch2_step_v * 0.01 * sign }}"
+      delta_temp_2: "{{ steps * ch2_step_v * 0.1 * sign }}"
+      delta_bri_3: "{{ steps * ch3_step_v * 2.55 * sign }}"
+      delta_pos_3: "{{ steps * ch3_step_v * sign }}"
+      delta_vol_3: "{{ steps * ch3_step_v * 0.01 * sign }}"
+      delta_temp_3: "{{ steps * ch3_step_v * 0.1 * sign }}"
+      on_map: >-
+        {{ {'light':'light.turn_on','switch':'switch.turn_on','fan':'fan.turn_on',
+            'media_player':'media_player.turn_on','climate':'climate.turn_on',
+            'input_boolean':'input_boolean.turn_on','script':'script.turn_on',
+            'cover':'cover.open_cover'} }}
+      off_map: >-
+        {{ {'light':'light.turn_off','switch':'switch.turn_off','fan':'fan.turn_off',
+            'media_player':'media_player.turn_off','climate':'climate.turn_off',
+            'input_boolean':'input_boolean.turn_off','script':'script.turn_off',
+            'cover':'cover.close_cover'} }}
+      ch0_device_ent: !input ch0_device
+      ch1_device_ent: !input ch1_device
+      ch2_device_ent: !input ch2_device
+      ch3_device_ent: !input ch3_device
+      ch0_domain: "{{ (ch0_device_ent | string).split('.')[0] if ch0_device_ent else '' }}"
+      ch1_domain: "{{ (ch1_device_ent | string).split('.')[0] if ch1_device_ent else '' }}"
+      ch2_domain: "{{ (ch2_device_ent | string).split('.')[0] if ch2_device_ent else '' }}"
+      ch3_domain: "{{ (ch3_device_ent | string).split('.')[0] if ch3_device_ent else '' }}"
+      ch0_on_svc: "{{ on_map.get(ch0_domain) }}"
+      ch0_off_svc: "{{ off_map.get(ch0_domain) }}"
+      ch1_on_svc: "{{ on_map.get(ch1_domain) }}"
+      ch1_off_svc: "{{ off_map.get(ch1_domain) }}"
+      ch2_on_svc: "{{ on_map.get(ch2_domain) }}"
+      ch2_off_svc: "{{ off_map.get(ch2_domain) }}"
+      ch3_on_svc: "{{ on_map.get(ch3_domain) }}"
+      ch3_off_svc: "{{ off_map.get(ch3_domain) }}"
+
+  - choose:
+      # ============================================================
+      # 通道 0
+      # ============================================================
+      - conditions:
+          - "{{ ch_state == 0 }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: b1
+                  - "{{ evt == b1_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch0_device_ent | string | length > 0 and ch0_on_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch0_on_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: b2
+                  - "{{ evt == b2_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch0_device_ent | string | length > 0 and ch0_off_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch0_off_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: dim
+                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch0_domain == 'light' }}"
+                        sequence:
+                          - action: light.turn_on
+                            metadata: {}
+                            data:
+                              brightness_step: "{{ delta_bri_0 }}"
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+                      - conditions:
+                          - "{{ ch0_domain == 'cover' }}"
+                        sequence:
+                          - action: cover.set_cover_position
+                            metadata: {}
+                            data:
+                              position: >-
+                                {{ min(100, max(0,
+                                   (state_attr(ch0_device_ent, 'current_position') | int(0)) + delta_pos_0)) }}
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+                      - conditions:
+                          - "{{ ch0_domain == 'media_player' }}"
+                        sequence:
+                          - action: media_player.volume_set
+                            metadata: {}
+                            data:
+                              volume_level: >-
+                                {{ min(1, max(0,
+                                   (state_attr(ch0_device_ent, 'volume_level') | float(0)) + delta_vol_0)) }}
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+                      - conditions:
+                          - "{{ ch0_domain == 'climate' }}"
+                        sequence:
+                          - action: climate.set_temperature
+                            metadata: {}
+                            data:
+                              temperature: >-
+                                {{ (state_attr(ch0_device_ent, 'temperature') | float(0)) + delta_temp_0 }}
+                            target:
+                              entity_id: "{{ ch0_device_ent }}"
+
+      # ============================================================
+      # 通道 1
+      # ============================================================
+      - conditions:
+          - "{{ ch_state == 1 }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: b1
+                  - "{{ evt == b1_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch1_device_ent | string | length > 0 and ch1_on_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch1_on_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: b2
+                  - "{{ evt == b2_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch1_device_ent | string | length > 0 and ch1_off_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch1_off_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: dim
+                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch1_domain == 'light' }}"
+                        sequence:
+                          - action: light.turn_on
+                            metadata: {}
+                            data:
+                              brightness_step: "{{ delta_bri_1 }}"
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+                      - conditions:
+                          - "{{ ch1_domain == 'cover' }}"
+                        sequence:
+                          - action: cover.set_cover_position
+                            metadata: {}
+                            data:
+                              position: >-
+                                {{ min(100, max(0,
+                                   (state_attr(ch1_device_ent, 'current_position') | int(0)) + delta_pos_1)) }}
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+                      - conditions:
+                          - "{{ ch1_domain == 'media_player' }}"
+                        sequence:
+                          - action: media_player.volume_set
+                            metadata: {}
+                            data:
+                              volume_level: >-
+                                {{ min(1, max(0,
+                                   (state_attr(ch1_device_ent, 'volume_level') | float(0)) + delta_vol_1)) }}
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+                      - conditions:
+                          - "{{ ch1_domain == 'climate' }}"
+                        sequence:
+                          - action: climate.set_temperature
+                            metadata: {}
+                            data:
+                              temperature: >-
+                                {{ (state_attr(ch1_device_ent, 'temperature') | float(0)) + delta_temp_1 }}
+                            target:
+                              entity_id: "{{ ch1_device_ent }}"
+
+      # ============================================================
+      # 通道 2
+      # ============================================================
+      - conditions:
+          - "{{ ch_state == 2 }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: b1
+                  - "{{ evt == b1_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch2_device_ent | string | length > 0 and ch2_on_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch2_on_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: b2
+                  - "{{ evt == b2_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch2_device_ent | string | length > 0 and ch2_off_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch2_off_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: dim
+                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch2_domain == 'light' }}"
+                        sequence:
+                          - action: light.turn_on
+                            metadata: {}
+                            data:
+                              brightness_step: "{{ delta_bri_2 }}"
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+                      - conditions:
+                          - "{{ ch2_domain == 'cover' }}"
+                        sequence:
+                          - action: cover.set_cover_position
+                            metadata: {}
+                            data:
+                              position: >-
+                                {{ min(100, max(0,
+                                   (state_attr(ch2_device_ent, 'current_position') | int(0)) + delta_pos_2)) }}
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+                      - conditions:
+                          - "{{ ch2_domain == 'media_player' }}"
+                        sequence:
+                          - action: media_player.volume_set
+                            metadata: {}
+                            data:
+                              volume_level: >-
+                                {{ min(1, max(0,
+                                   (state_attr(ch2_device_ent, 'volume_level') | float(0)) + delta_vol_2)) }}
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+                      - conditions:
+                          - "{{ ch2_domain == 'climate' }}"
+                        sequence:
+                          - action: climate.set_temperature
+                            metadata: {}
+                            data:
+                              temperature: >-
+                                {{ (state_attr(ch2_device_ent, 'temperature') | float(0)) + delta_temp_2 }}
+                            target:
+                              entity_id: "{{ ch2_device_ent }}"
+
+      # ============================================================
+      # 通道 3
+      # ============================================================
+      - conditions:
+          - "{{ ch_state == 3 }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: b1
+                  - "{{ evt == b1_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch3_device_ent | string | length > 0 and ch3_on_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch3_on_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: b2
+                  - "{{ evt == b2_match }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch3_device_ent | string | length > 0 and ch3_off_svc is not none }}"
+                        sequence:
+                          - action: "{{ ch3_off_svc }}"
+                            metadata: {}
+                            data: {}
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+              - conditions:
+                  - condition: trigger
+                    id: dim
+                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                sequence:
+                  - choose:
+                      - conditions:
+                          - "{{ ch3_domain == 'light' }}"
+                        sequence:
+                          - action: light.turn_on
+                            metadata: {}
+                            data:
+                              brightness_step: "{{ delta_bri_3 }}"
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+                      - conditions:
+                          - "{{ ch3_domain == 'cover' }}"
+                        sequence:
+                          - action: cover.set_cover_position
+                            metadata: {}
+                            data:
+                              position: >-
+                                {{ min(100, max(0,
+                                   (state_attr(ch3_device_ent, 'current_position') | int(0)) + delta_pos_3)) }}
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+                      - conditions:
+                          - "{{ ch3_domain == 'media_player' }}"
+                        sequence:
+                          - action: media_player.volume_set
+                            metadata: {}
+                            data:
+                              volume_level: >-
+                                {{ min(1, max(0,
+                                   (state_attr(ch3_device_ent, 'volume_level') | float(0)) + delta_vol_3)) }}
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+                      - conditions:
+                          - "{{ ch3_domain == 'climate' }}"
+                        sequence:
+                          - action: climate.set_temperature
+                            metadata: {}
+                            data:
+                              temperature: >-
+                                {{ (state_attr(ch3_device_ent, 'temperature') | float(0)) + delta_temp_3 }}
+                            target:
+                              entity_id: "{{ ch3_device_ent }}"
+
+    default: []

@@ -15,6 +15,8 @@
 
 struct jpeg_encoder_t;
 typedef struct jpeg_encoder_t *jpeg_encoder_handle_t;
+struct ppa_client_t;
+typedef struct ppa_client_t *ppa_client_handle_t;
 
 namespace esphome::m5_tab5_camera {
 
@@ -87,9 +89,14 @@ class M5Tab5CameraImageReader : public camera::CameraImageReader {
 class M5Tab5Camera : public camera::Camera {
  public:
   /// Live counters for out-of-component diagnostics (web /debug endpoint).
-  static std::atomic<uint8_t> stat_requesters_;
   static std::atomic<uint32_t> stat_frames_;
   static std::atomic<uint32_t> stat_failures_;
+  static std::atomic<uint8_t> stat_requesters_;
+  /// Software white balance trim (static so the web console can reach the
+  /// singleton without a component-layer dependency).
+  static void set_trim(float trim_r, float trim_b);
+  static float trim_r();
+  static float trim_b();
  public:
   M5Tab5Camera();
   ~M5Tab5Camera() override;
@@ -120,6 +127,11 @@ class M5Tab5Camera : public camera::Camera {
   /* internals */
   bool init_camera_sensor_();
   void publish_frame_(uint8_t *data, size_t length, M5Tab5CameraImage::Releaser releaser);
+  void log_ipa_diagnostics_();
+  void set_trim_impl_(float trim_r, float trim_b, bool persist);
+  void rebuild_luts_();
+  void apply_trim_inplace_(uint8_t *buf, uint32_t len);
+  void load_trim_();
 
   /* configuration */
   M5Tab5CameraFrameSize frame_size_{M5_TAB5_CAMERA_SIZE_800X600};
@@ -141,17 +153,28 @@ class M5Tab5Camera : public camera::Camera {
 
   /* V4L2 capture state */
   int camera_fd_{-1};
+  int isp_fd_{-1};                 // /dev/video20, read-only IPA diagnostics
+  bool isp_diag_ok_{true};
+  uint32_t last_ipa_diag_ms_{0};
   V4L2Buffer *v4l2_buffers_{nullptr};
   uint32_t num_buffers_{0};
   int frame_width_{800};
   int frame_height_{600};
-  bool sensor_hw_flip_{false};
+  // The sensor must stay UNFLIPPED: esp_video configures the ISP demosaic
+  // phase once at stream start from the sensor format table (SC202CS = BGGR)
+  // and has no way to compensate a sensor-level mirror/vflip, which permutes
+  // the Bayer pattern (180° flip turns BGGR into RGGB). Flipping in the
+  // sensor therefore yields wrong colours plus zipper/maze edge artifacts.
+  // Orientation is instead corrected AFTER the ISP on the RGB565 frame, in
+  // hardware (PPA) when available, with a CPU loop as fallback.
+  ppa_client_handle_t ppa_client_{nullptr};
+  bool ppa_ready_{false};
+  uint8_t *rgb565_convert_buf_{nullptr};
 
   /* JPEG encoder */
   jpeg_encoder_handle_t jpeg_enc_{nullptr};
   uint8_t *jpeg_out_buf_{nullptr};
   uint32_t jpeg_out_buf_size_{0};
-  uint8_t *rgb565_convert_buf_{nullptr};
 
   /* Dedicated encoder task that offloads rotation + JPEG hardware encoding
    * from the ESPHome main loop so the UI/network/diagnostics stay responsive. */

@@ -601,7 +601,7 @@ time:
         - pcf8563.write_time:
         - script.execute: parse_records
     on_time:
-      # 每个整点触发（1~6 点不刷新）
+      # 白天每 4 小时刷一次（6/10/14/18/22 点），夜间不刷
       - seconds: 0
         minutes: 0
         then:
@@ -609,7 +609,8 @@ time:
               condition:
                 lambda: |-
                   auto now = id(sntp_time).now();
-                  return !(now.hour >= 1 && now.hour < 6);
+                  int h = now.hour;
+                  return (h == 6 || h == 10 || h == 14 || h == 18 || h == 22);
               then:
                 - component.update: epaper_display
   - platform: pcf8563

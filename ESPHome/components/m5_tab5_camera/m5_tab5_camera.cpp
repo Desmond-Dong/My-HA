@@ -14,20 +14,15 @@
 #include <esp_heap_caps.h>
 #include <driver/jpeg_encode.h>
 #include <driver/ledc.h>
+#include <driver/ppa.h>
+#include <esp_video_device.h>
+#include <esp_video_isp_ioctl.h>
 
 // IDF private header for getting existing I2C bus handle (IDF v5.4+)
 #include <esp_private/i2c_platform.h>
 // MIPI-CSI+V4L2 video init (pulled by BSP espr::m5stack_tab5)
 #include <esp_video_init.h>
 #include <esp_ipa.h>
-
-// Fallback for V4L2 controls if not in headers
-#ifndef V4L2_CID_HFLIP
-#define V4L2_CID_HFLIP             (0x00980914)
-#endif
-#ifndef V4L2_CID_VFLIP
-#define V4L2_CID_VFLIP             (0x00980915)
-#endif
 
 namespace esphome::m5_tab5_camera {
 
@@ -112,6 +107,26 @@ void M5Tab5Camera::loop() {
     return;
   }
 
+  // Drain completed JPEG frames FIRST, before any early return below. If the
+  // queue is left full the encoder task cannot deliver, and its pool-slot
+  // handoff leaks a counting-semaphore slot per failure - three leaks and the
+  // image pool is exhausted (no frames until reboot).
+  EncodedFrame ef;
+  while (xQueueReceive(jpeg_queue_, &ef, 0) == pdTRUE) {
+    if (ef.data == nullptr || ef.length == 0) {
+      // Re-return this pool slot to the free pool.
+      xSemaphoreGive(image_pool_free_);
+      continue;
+    }
+    frames_published_++;
+    stat_frames_ = frames_published_;
+    auto releaser = [this](M5Tab5CameraImage *img) {
+      (void)img;
+      xSemaphoreGive(this->image_pool_free_);
+    };
+    publish_frame_(ef.data, ef.length, std::move(releaser));
+  }
+
   // Throttle to configured framerate.
   uint32_t now = millis();
   uint32_t min_interval = 1000U / std::max<uint32_t>(1, framerate_);
@@ -147,6 +162,10 @@ void M5Tab5Camera::loop() {
     buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     buf.memory = V4L2_MEMORY_MMAP;
     if (ioctl(camera_fd_, VIDIOC_DQBUF, &buf) < 0) {
+      if (errno == EAGAIN) {
+        // Non-blocking DQBUF: no frame completed yet, retry on the next tick.
+        return;
+      }
       uint32_t tm = millis();
       if (tm - last_capture_error_log_ > 5000U) {
         ESP_LOGW(TAG, "VIDIOC_DQBUF failed: %s", strerror(errno));
@@ -169,23 +188,6 @@ void M5Tab5Camera::loop() {
     }
   }
 
-  // Drain completed JPEG frames from the encoder task and publish each one.
-  EncodedFrame ef;
-  while (xQueueReceive(jpeg_queue_, &ef, 0) == pdTRUE) {
-    if (ef.data == nullptr || ef.length == 0) {
-      // Re-return this pool slot to the free pool.
-      xSemaphoreGive(image_pool_free_);
-      continue;
-    }
-    frames_published_++;
-    stat_frames_ = frames_published_;
-    auto releaser = [this](M5Tab5CameraImage *img) {
-      (void)img;
-      xSemaphoreGive(this->image_pool_free_);
-    };
-    publish_frame_(ef.data, ef.length, std::move(releaser));
-  }
-
   // Periodic stats while actively streaming so drops/jank are visible at runtime.
   static uint32_t last_active_diag_ms = 0;
   uint32_t now_active = millis();
@@ -194,6 +196,42 @@ void M5Tab5Camera::loop() {
     ESP_LOGI(TAG, "stats: requesters=%u frames=%u failures=%u drops=%u",
              static_cast<unsigned>(active), static_cast<unsigned>(frames_published_),
              static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_));
+    log_ipa_diagnostics_();
+  }
+}
+
+void M5Tab5Camera::log_ipa_diagnostics_() {
+  if (isp_fd_ < 0 || !isp_diag_ok_) {
+    return;
+  }
+  // What the IPA last applied to the ISP white balance block.
+  esp_video_isp_wb_t wb = {};
+  {
+    struct v4l2_ext_control ctrl = {};
+    struct v4l2_ext_controls ctrls = {};
+    ctrl.id = V4L2_CID_USER_ESP_ISP_WB;
+    ctrl.size = sizeof(wb);
+    ctrl.p_u8 = (uint8_t *) &wb;
+    ctrls.ctrl_class = V4L2_CTRL_CLASS_USER;
+    ctrls.count = 1;
+    ctrls.controls = &ctrl;
+    if (ioctl(isp_fd_, VIDIOC_G_EXT_CTRLS, &ctrls) == 0) {
+      // Exposure the AE chose, in 100 us units per the V4L2 spec.
+      int32_t exposure = -1;
+      struct v4l2_ext_control ectrl = {};
+      struct v4l2_ext_controls ectrls = {};
+      ectrl.id = V4L2_CID_EXPOSURE_ABSOLUTE;
+      ectrls.ctrl_class = V4L2_CTRL_CLASS_USER;
+      ectrls.count = 1;
+      ectrls.controls = &ectrl;
+      bool exp_ok = ioctl(camera_fd_, VIDIOC_G_EXT_CTRLS, &ectrls) == 0;
+      exposure = exp_ok ? ectrl.value : -1;
+      ESP_LOGI(TAG, "ipa: wb_enable=%d red_gain=%.3f blue_gain=%.3f exposure_100us=%d",
+               (int) wb.enable, (double) wb.red_gain, (double) wb.blue_gain, (int) exposure);
+    } else {
+      ESP_LOGW(TAG, "IPA WB readback failed: %s (diagnostics disabled)", strerror(errno));
+      isp_diag_ok_ = false;
+    }
   }
 }
 
@@ -203,6 +241,7 @@ void M5Tab5Camera::dump_config() {
   ESP_LOGCONFIG(TAG, "  JPEG quality: %u", jpeg_quality_);
   ESP_LOGCONFIG(TAG, "  Framerate: %u fps", framerate_);
   ESP_LOGCONFIG(TAG, "  Driver fps: %u", (unsigned) driver_fps_);
+  ESP_LOGCONFIG(TAG, "  180° rotation: %s", ppa_ready_ ? "PPA (hardware)" : "CPU fallback");
 }
 
 camera::CameraImageReader *M5Tab5Camera::create_image_reader() {
@@ -322,26 +361,28 @@ bool M5Tab5Camera::init_camera_sensor_() {
         (const esp_ipa_config_t *) esp_ipa_pipeline_get_config("SC202CS");
     if (ipa_cfg != nullptr && ipa_cfg->acc != nullptr && ipa_cfg->acc->ccm != nullptr) {
       const esp_ipa_acc_ccm_config_t *ccm = ipa_cfg->acc->ccm;
-      ESP_LOGI(TAG, "camera-tuning-v3: ccm model=%d gain_lut_enable=%d lut_size=%u",
+      ESP_LOGI(TAG, "camera-tuning: ccm model=%d gain_lut_enable=%d lut_size=%u",
                (int) ccm->model, (int) ccm->gain_lut_enable, (unsigned) ccm->gain_lut_size);
       for (uint32_t i = 0; ccm->gain_lut != nullptr && i < ccm->gain_lut_size; i++) {
         ESP_LOGI(TAG, "  ccm gain_lut[%u]: gain=%.3f strength=%.3f", (unsigned) i,
                  (double) ccm->gain_lut[i].gain, (double) ccm->gain_lut[i].strength);
       }
     } else {
-      ESP_LOGW(TAG, "camera-tuning-v3: SC202CS IPA config not found");
+      ESP_LOGW(TAG, "camera-tuning: SC202CS IPA config not found");
     }
   }
-  // NOTE: deliberately NOT suppressing the ESP-IDF ISP/IPA logs here. Hiding
-  // them would (a) sacrifice visibility into the true cause of jank/dropped
-  // frames and (b) mask whether colour/CCM is actually being applied. If these
-  // logs turn out to tax the USB-JTAG transport enough to drop frames, the
-  // correct fix is to raise the transport throughput / backpressure handling in
-  // the ESPHome logger, never to mute the driver.
+  // With the sensor kept native the tuning loaded above is Espressif's
+  // stock sc202cs_default.json (esp_cam_sensor default), the same chain the
+  // official esp-video examples use. All ESP-IDF forwarded logs are filtered
+  // to WARN via logger.logs "esp-idf:" in the YAML.
 
   // 5. V4L2 capture setup
   // BSP_CAMERA_DEVICE = ESP_VIDEO_MIPI_CSI_DEVICE_NAME = "/dev/video0"
-  camera_fd_ = open("/dev/video0", O_RDWR);
+  // O_NONBLOCK: a plain DQBUF sleeps until the next sensor frame (~33ms),
+  // which would stall the whole ESPHome main loop (UI/audio/network) once per
+  // capture. With O_NONBLOCK, DQBUF returns EAGAIN when no frame is ready and
+  // the next loop() tick simply retries.
+  camera_fd_ = open("/dev/video0", O_RDWR | O_NONBLOCK);
   if (camera_fd_ < 0) {
     ESP_LOGE(TAG, "Cannot open /dev/video0: %s", strerror(errno));
     return false;
@@ -426,27 +467,15 @@ bool M5Tab5Camera::init_camera_sensor_() {
     }
   }
 
-  // Set hardware VFLIP + HFLIP via extended controls (the MIPI-CSI driver only
-  // implements the ext_ctrls interface, not plain VIDIOC_S_CTRL).  Mirrors the
-  // official esp-bsp m5stack_tab5 example which uses VIDIOC_S_EXT_CTRLS.
-  {
-    struct v4l2_ext_control ctrl[2];
-    struct v4l2_ext_controls ctrls = {
-      .ctrl_class = V4L2_CID_USER_CLASS,
-      .count = 2,
-      .controls = ctrl,
-    };
-    ctrl[0].id   = V4L2_CID_HFLIP;
-    ctrl[0].value = 1;
-    ctrl[1].id   = V4L2_CID_VFLIP;
-    ctrl[1].value = 1;
-    if (ioctl(camera_fd_, VIDIOC_S_EXT_CTRLS, &ctrls) == 0) {
-      ESP_LOGI(TAG, "Sensor flip enabled via V4L2 ext_ctrls - skipping software rotation");
-      sensor_hw_flip_ = true;
-    } else {
-      ESP_LOGW(TAG, "V4L2 ext_ctrls flip failed (%s), will rotate in software", strerror(errno));
-    }
-  }
+  // NOTE on orientation: the sensor is deliberately left UNFLIPPED. The
+  // ESP32-P4 ISP demosaic phase is fixed at stream start from the sensor
+  // format table (esp_cam_sensor SC202CS -> ESP_CAM_SENSOR_BAYER_BGGR); a
+  // sensor-level mirror/vflip permutes the Bayer pattern (180° = BGGR ->
+  // RGGB) and the ISP has no API to compensate, so flipped sensors produce a
+  // colour cast plus zipper/maze edge artifacts. The M5Stack factory
+  // firmware (M5Tab5-UserDemo hal_camera.cpp) does exactly the same: keep the
+  // sensor native and mirror/rotate the demosaiced RGB565 frame afterwards
+  // (they use the PPA 2D engine; we do the same in the encoder task).
 
   // Request buffers
   v4l2_requestbuffers req;
@@ -494,6 +523,14 @@ bool M5Tab5Camera::init_camera_sensor_() {
   }
   ESP_LOGI(TAG, "V4L2 streaming started (%u buffers)", (unsigned) num_buffers_);
 
+  // IPA diagnostics: read back what the ISP pipeline actually applied (white
+  // balance gains) so any residual colour cast is visible as a number in the
+  // log instead of a guess.
+  isp_fd_ = open(ESP_VIDEO_ISP1_DEVICE_NAME, O_RDWR | O_NONBLOCK);
+  if (isp_fd_ < 0) {
+    ESP_LOGW(TAG, "IPA diagnostics unavailable: cannot open %s: %s", ESP_VIDEO_ISP1_DEVICE_NAME, strerror(errno));
+  }
+
   // 6. Init hardware JPEG encoder
   {
     jpeg_encode_engine_cfg_t enc_cfg = {.intr_priority = 0, .timeout_ms = 40};
@@ -515,12 +552,26 @@ bool M5Tab5Camera::init_camera_sensor_() {
       ESP_LOGE(TAG, "malloc JPEG outbuf (%u bytes) failed", (unsigned) jpeg_out_buf_size_);
       return false;
     }
-    if (!sensor_hw_flip_) {
-      rgb565_convert_buf_ = (uint8_t *)heap_caps_malloc((size_t)frame_width_ * (size_t)frame_height_ * 2U,
-                                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-      if (rgb565_convert_buf_ == nullptr) {
-        ESP_LOGE(TAG, "malloc RGB565 convert buf failed");
-        return false;
+    // The sensor stays native, so every frame is rotated 180° after the ISP.
+    // Preferred path is the PPA 2D-DMA engine (same as the M5Stack factory
+    // firmware): zero CPU cost. PPA requires the output buffer in external
+    // memory to be aligned to both L1 and L2 cache line sizes -> 128 bytes.
+    rgb565_convert_buf_ = (uint8_t *) heap_caps_aligned_alloc(128, (size_t) frame_width_ * (size_t) frame_height_ * 2U,
+                                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
+    if (rgb565_convert_buf_ == nullptr) {
+      ESP_LOGE(TAG, "malloc RGB565 convert buf failed");
+      return false;
+    }
+    {
+      ppa_client_config_t ppa_cfg = {
+        .oper_type = PPA_OPERATION_SRM,
+        .max_pending_trans_num = 1,
+      };
+      if (ppa_register_client(&ppa_cfg, &ppa_client_) == ESP_OK) {
+        ppa_ready_ = true;
+        ESP_LOGI(TAG, "180° rotation via PPA hardware engine");
+      } else {
+        ESP_LOGW(TAG, "PPA client registration failed - falling back to CPU rotation");
       }
     }
    ESP_LOGI(TAG, "JPEG encoder ready, outbuf=%u bytes", (unsigned) jpeg_out_buf_size_);
@@ -575,10 +626,46 @@ void M5Tab5Camera::encoder_task_loop_() {
       continue;
     }
 
-    // Rotate 180° to match UI orientation (only if sensor flip not available).
+    // Rotate 180° post-ISP (sensor is native). PPA first, CPU loop fallback.
     uint8_t *enc_src    = raw;
     uint32_t enc_src_len = rf.bytesused;
-    if (!sensor_hw_flip_) {
+    if (ppa_ready_) {
+      ppa_srm_oper_config_t srm = {};
+      srm.in.buffer             = raw;
+      srm.in.pic_w              = frame_width_;
+      srm.in.pic_h              = frame_height_;
+      srm.in.block_w            = frame_width_;
+      srm.in.block_h            = frame_height_;
+      srm.in.block_offset_x     = 0;
+      srm.in.block_offset_y     = 0;
+      srm.in.srm_cm             = PPA_SRM_COLOR_MODE_RGB565;
+      srm.out.buffer            = rgb565_convert_buf_;
+      srm.out.buffer_size       = (uint32_t) frame_width_ * (uint32_t) frame_height_ * 2U;
+      srm.out.pic_w             = frame_width_;
+      srm.out.pic_h             = frame_height_;
+      srm.out.block_offset_x    = 0;
+      srm.out.block_offset_y    = 0;
+      srm.out.srm_cm            = PPA_SRM_COLOR_MODE_RGB565;
+      srm.rotation_angle        = PPA_SRM_ROTATION_ANGLE_180;
+      srm.scale_x               = 1;
+      srm.scale_y               = 1;
+      srm.mirror_x              = false;
+      srm.mirror_y              = false;
+      srm.mode                  = PPA_TRANS_MODE_BLOCKING;
+      if (ppa_do_scale_rotate_mirror(ppa_client_, &srm) == ESP_OK) {
+        enc_src     = rgb565_convert_buf_;
+        enc_src_len = srm.out.buffer_size;
+      } else {
+        // Rotation failed: encode the native frame rather than emitting a
+        // corrupt one; orientation will be wrong for this frame only.
+        static uint32_t ppa_err_log_ms = 0;
+        uint32_t tm = millis();
+        if (tm - ppa_err_log_ms > 5000U) {
+          ESP_LOGW(TAG, "ppa_do_scale_rotate_mirror failed - encoding unrotated frame");
+          ppa_err_log_ms = tm;
+        }
+      }
+    } else {
       uint16_t *src16 = (uint16_t *)raw;
       uint16_t *dst16 = (uint16_t *)rgb565_convert_buf_;
       for (int y = 0; y < frame_height_; y++) {
@@ -639,7 +726,13 @@ void M5Tab5Camera::encoder_task_loop_() {
     ef.length = jpeg_len;
     ef.slot   = slot;
     memcpy(ef.data, jpeg_out_buf_, jpeg_len);
-    xQueueSend(jpeg_queue_, &ef, 0);
+    if (xQueueSend(jpeg_queue_, &ef, 0) != pdTRUE) {
+      // Main loop has not drained the queue: return the slot or it leaks
+      // (three leaks = pool exhausted = no frames until reboot).
+      xSemaphoreGive(image_pool_free_);
+      drops_queue_full_++;
+      continue;
+    }
   }
 }
 
@@ -664,13 +757,15 @@ bool M5Tab5Camera::init_encoder_task_() {
     return false;
   }
 
+  // Core 1 keeps the encode+rotate path off the ESPHome main loop core, same
+  // core assignment as the M5Stack factory camera task.
   BaseType_t ok = xTaskCreatePinnedToCore(encoder_task_entry_, "m5tab5_jpeg",
-                                          8192, this, 5, &encoder_task_, 0);
+                                          8192, this, 5, &encoder_task_, 1);
   if (ok != pdPASS) {
     ESP_LOGE(TAG, "encoder task create failed");
     return false;
   }
-  ESP_LOGI(TAG, "encoder task created (priority 5, core 0)");
+  ESP_LOGI(TAG, "encoder task created (priority 5, core 1)");
   return true;
 }
 

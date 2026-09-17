@@ -199,7 +199,7 @@ class BleWebHandler : public AsyncWebHandler {
   void handle_status_(AsyncWebServerRequest &request) {
     bool conn = this->tool_->state() == espbt::ClientState::ESTABLISHED;
     bool scan = this->tool_->scan_flag_;
-    bool notify = this->tool_->notify_handle_ != BLE_DEBUG_NO_HANDLE;
+    bool notify = !this->tool_->notify_handles_.empty();
     std::string st, addr, name, mac;
     uint32_t rx = 0, tx = 0;
     {
@@ -770,7 +770,7 @@ bool BleDebugTool::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t
     case ESP_GATTC_READ_CHAR_EVT:
       if (param->read.conn_id == this->conn_id_) {
         if (param->read.status == ESP_GATT_OK)
-          this->append_log_h_("RX<<", param->read.handle, param->read.value, param->read.value_len);
+          this->append_read_(param->read.handle, param->read.value, param->read.value_len);
         else
           this->sys_log_(str_sprintf("读取失败 (status=0x%X)", param->read.status));
       }
@@ -796,22 +796,27 @@ bool BleDebugTool::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t
       break;
 
     case ESP_GATTC_REG_FOR_NOTIFY_EVT:
-      if (param->reg_for_notify.handle == this->notify_handle_)
-        this->sys_log_("通知订阅已开启");
+      if (std::find(this->notify_handles_.begin(), this->notify_handles_.end(),
+                    param->reg_for_notify.handle) != this->notify_handles_.end())
+        this->sys_log_(str_sprintf("通知已开启 (句柄 0x%04X)", param->reg_for_notify.handle));
       break;
 
-    case ESP_GATTC_UNREG_FOR_NOTIFY_EVT:
-      if (param->unreg_for_notify.handle == this->notify_handle_) {
-        this->notify_handle_ = BLE_DEBUG_NO_HANDLE;
-        if (this->notify_switch_ != nullptr)
+    case ESP_GATTC_UNREG_FOR_NOTIFY_EVT: {
+      auto it = std::find(this->notify_handles_.begin(), this->notify_handles_.end(),
+                          param->unreg_for_notify.handle);
+      if (it != this->notify_handles_.end()) {
+        this->notify_handles_.erase(it);
+        if (this->notify_handles_.empty() && this->notify_switch_ != nullptr)
           this->notify_switch_->publish_state(false);
         this->sys_log_("通知订阅已关闭");
+        this->publish_services_();  // 刷新监听高亮
       }
       break;
+    }
 
     case ESP_GATTC_DISCONNECT_EVT:
       this->tx_pending_.clear();
-      this->notify_handle_ = BLE_DEBUG_NO_HANDLE;
+      this->notify_handles_.clear();
       this->conn_rssi_ = 127;
       if (this->notify_switch_ != nullptr)
         this->notify_switch_->publish_state(false);
@@ -859,7 +864,7 @@ void BleDebugTool::on_established_() {
   if (chr != nullptr) {
     esp_err_t err = this->register_for_notify(chr->handle);
     if (err == ESP_OK) {
-      this->notify_handle_ = chr->handle;
+      this->notify_handles_.push_back(chr->handle);
       this->sys_log_("自动订阅通知: " + uuid_short_str_(chr->uuid) +
                      str_sprintf(" (句柄 0x%04X)", chr->handle));
       if (this->notify_switch_ != nullptr)
@@ -1022,20 +1027,34 @@ void BleDebugTool::set_notify_cmd(bool enable, const std::string &service_uuid,
   }
 
   if (!enable) {
-    if (this->notify_handle_ != BLE_DEBUG_NO_HANDLE) {
-      esp_err_t err = esp_ble_gattc_unregister_for_notify(this->gattc_if_, this->remote_bda_,
-                                                          this->notify_handle_);
-      if (err != ESP_OK) {
-        this->sys_log_(str_sprintf("取消订阅失败 (err=0x%X)", err));
-        this->notify_handle_ = BLE_DEBUG_NO_HANDLE;
-        if (this->notify_switch_ != nullptr)
-          this->notify_switch_->publish_state(false);
-      }
-    } else {
-      this->sys_log_("当前没有已订阅的通知");
+    if (service_uuid.empty() && char_uuid.empty()) {
+      // 关闭全部订阅
+      for (uint16_t h : this->notify_handles_)
+        esp_ble_gattc_unregister_for_notify(this->gattc_if_, this->remote_bda_, h);
+      this->notify_handles_.clear();
       if (this->notify_switch_ != nullptr)
         this->notify_switch_->publish_state(false);
+      this->sys_log_("已取消全部通知订阅");
+      this->publish_services_();
+      return;
     }
+    auto *chr = this->find_characteristic_(service_uuid, char_uuid,
+                                           ESP_GATT_CHAR_PROP_BIT_NOTIFY | ESP_GATT_CHAR_PROP_BIT_INDICATE);
+    if (chr == nullptr) {
+      this->sys_log_("未找到该特征（或已断开）");
+      return;
+    }
+    auto it = std::find(this->notify_handles_.begin(), this->notify_handles_.end(), chr->handle);
+    if (it == this->notify_handles_.end()) {
+      this->sys_log_("该特征当前未订阅");
+      return;
+    }
+    esp_err_t err = esp_ble_gattc_unregister_for_notify(this->gattc_if_, this->remote_bda_, chr->handle);
+    if (err != ESP_OK) {
+      this->sys_log_(str_sprintf("取消订阅失败 (err=0x%X)", err));
+      return;
+    }
+    // 移除（实际清理由 UNREG_FOR_NOTIFY_EVT 完成）
     return;
   }
 
@@ -1047,17 +1066,17 @@ void BleDebugTool::set_notify_cmd(bool enable, const std::string &service_uuid,
       this->notify_switch_->publish_state(false);
     return;
   }
-  if (this->notify_handle_ != BLE_DEBUG_NO_HANDLE && this->notify_handle_ != chr->handle)
-    esp_ble_gattc_unregister_for_notify(this->gattc_if_, this->remote_bda_, this->notify_handle_);
-
+  if (std::find(this->notify_handles_.begin(), this->notify_handles_.end(), chr->handle) !=
+      this->notify_handles_.end()) {
+    this->sys_log_("该特征已在监听中");
+    return;
+  }
   esp_err_t err = this->register_for_notify(chr->handle);
   if (err != ESP_OK) {
     this->sys_log_(str_sprintf("订阅通知失败 (err=0x%X)", err));
-    if (this->notify_switch_ != nullptr)
-      this->notify_switch_->publish_state(false);
     return;
   }
-  this->notify_handle_ = chr->handle;
+  this->notify_handles_.push_back(chr->handle);
   this->sys_log_("订阅通知: " + uuid_short_str_(chr->uuid) +
                  str_sprintf(" (句柄 0x%04X)，等待设备确认...", chr->handle));
   this->publish_services_();  // 刷新监听高亮
@@ -1089,6 +1108,10 @@ void BleDebugTool::append_log_h_(const char *direction, uint16_t handle, const u
   this->add_event_(dir, handle, data, len);
 }
 
+void BleDebugTool::append_read_(uint16_t handle, const uint8_t *data, size_t len) {
+  this->add_event_(3, handle, data, len);  // dir=3: 读取结果（前端立即整行显示）
+}
+
 void BleDebugTool::sys_log_(const std::string &msg) {
   this->add_event_(2, 0, (const uint8_t *) msg.data(), msg.size());
 }
@@ -1100,7 +1123,7 @@ std::string BleDebugTool::format_event_line_(const LogEvent &e) const {
     line += std::string(e.data.begin(), e.data.end());
     return line;
   }
-  line += (e.dir == 0 ? "RX<< " : "TX>> ");
+  line += (e.dir == 0 || e.dir == 3 ? "RX<< " : "TX>> ");
   bool printable = !e.data.empty() && e.data.size() <= 128;
   for (size_t i = 0; i < e.data.size(); i++) {
     line.push_back(HEX_CHARS[(e.data[i] >> 4) & 0x0F]);
@@ -1130,7 +1153,7 @@ void BleDebugTool::add_event_(uint8_t dir, uint16_t handle, const uint8_t *data,
     this->log_events_.push_back(std::move(ev));
     this->log_events_size_ += len + 9;
     this->log_event_count_++;
-    if (dir == 0)
+    if (dir == 0 || dir == 3)
       this->rx_total_ += len;
     else if (dir == 1)
       this->tx_total_ += len;
@@ -1197,9 +1220,13 @@ void BleDebugTool::clear_log() {
 
 void BleDebugTool::publish_services_() {
   std::string out;
-  std::string json = "{\"nt\":" +
-                     std::to_string(this->notify_handle_ == BLE_DEBUG_NO_HANDLE ? 0 : this->notify_handle_) +
-                     ",\"s\":[";
+  std::string json = "{\"nt\":[";
+  for (size_t i = 0; i < this->notify_handles_.size(); i++) {
+    if (i)
+      json += ',';
+    json += std::to_string(this->notify_handles_[i]);
+  }
+  json += "],\"s\":[";
   if (this->services_.empty()) {
     out = "未发现任何服务";
   } else {

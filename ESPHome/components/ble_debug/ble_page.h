@@ -36,14 +36,20 @@ header h1 { font-size:16px; margin:0; }
 @keyframes pulse { 50% { opacity:.4; } }
 #sttext { color:var(--dim); }
 #info { color:var(--dim); font-size:12px; margin-left:auto; }
-.layout { flex:1; display:flex; gap:10px; padding:10px 14px; min-height:0; overflow:hidden; }
-.col-left { width:320px; flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.layout { flex:1; display:flex; gap:0; padding:10px 14px; min-height:0; overflow:hidden; }
+.col-left { width:300px; flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; }
 .col-mid { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; min-height:0; }
-.col-right { width:380px; flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.col-right { width:340px; flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.divider { width:8px; flex:none; cursor:col-resize; background:transparent; border-radius:4px;
+        z-index:5; }
+.divider:hover, .divider.active { background:var(--border); }
+.divider-h { height:8px; flex:none; cursor:row-resize; background:transparent; border-radius:4px; z-index:5; }
+.divider-h:hover, .divider-h.active { background:var(--border); }
 @media (max-width:1000px){
   body { overflow:auto; height:auto; }
-  .layout { flex-direction:column; overflow:visible; }
-  .col-left, .col-right { width:100%; }
+  .layout { flex-direction:column; gap:10px; overflow:visible; }
+  .col-left, .col-right { width:100% !important; }
+  .divider, .divider-h { display:none; }
   #term { height:38vh; flex:none; }
   .cmd-list { max-height:38vh; }
   #scanlist { max-height:28vh; }
@@ -150,7 +156,7 @@ a { color:var(--blue); }
 
 <div class="layout">
 <div class="col-left">
-<div class="panel">
+<div class="panel" id="scanPanel">
   <div class="hd">BLE 扫描</div>
   <div class="row" style="margin:8px 10px 0">
     <button class="pri" id="bScan" style="flex:1">开始扫描</button>
@@ -165,8 +171,10 @@ a { color:var(--blue); }
     <input type="text" id="iFN" class="grow" placeholder="名称/MAC过滤">
     <input type="text" id="iFR" style="width:64px" placeholder="RSSI≥">
   </div>
-  <div class="bd" style="padding-top:6px"><div id="scanlist" class="mono" style="max-height:170px"><span class="dim">（尚未扫描）</span></div></div>
+  <div class="bd" style="padding-top:6px"><div id="scanlist" class="mono" style="flex:1; min-height:60px; max-height:none"><span class="dim">（尚未扫描）</span></div></div>
 </div>
+
+<div class="divider-h" id="divH"></div>
 
 <div class="panel grow">
   <div class="hd">服务与特征 <span class="dim" style="font-weight:400">（点按钮即操作）</span></div>
@@ -188,6 +196,7 @@ a { color:var(--blue); }
 </div>
 </div>
 
+<div class="divider" id="divL"></div>
 <div class="col-mid">
 <div class="panel grow">
   <div class="hd">收发终端
@@ -213,6 +222,7 @@ a { color:var(--blue); }
 </div>
 </div>
 
+<div class="divider" id="divR"></div>
 <div class="col-right">
 <div class="panel grow">
   <div class="hd" style="padding:0">
@@ -300,7 +310,7 @@ a { color:var(--blue); }
 <script>
 "use strict";
 var $ = function(id){ return document.getElementById(id); };
-var since = 0, scanning = false, connected = false, notifyOn = false, notifyHandle = 0;
+var since = 0, scanning = false, connected = false, notifyOn = false, notifyList = [];
 var timerH = null, svcsAge = 0, loopH = null, loopIdx = 0;
 var HEXU = '0123456789ABCDEF';
 var termLines = [], textBuf = {0:'',1:'',2:''};
@@ -390,13 +400,21 @@ function renderEvent(e){
   var bytes = hexToBytes(e.b); if(!bytes) return;
   var dir = e.d, ts = $('cTs').checked ? fmtTime(new Date())+' ' : '';
   // 就地更新特征值显示
-  if (e.h && dir==0) updateCharVal(e.h, bytes);
+  if (e.h && (dir==0 || dir==3)) updateCharVal(e.h, bytes);
   if (dir==2) { pushLine(ts+'SYS-- '+decodeText(bytes, $('sCs').value), 'sy'); return; }
   if (dir==1 && !$('cEcho').checked) return;
   // 终端行带来源特征标注: RX<<[FFE1 透传数据] ...
   var src = e.h ? handleMap[e.h] : null;
+  var cls = dir==0||dir==3 ? 'rx' : 'tx';
+  // dir==3: 读取结果 —— 先冲刷未完行，再立即整行显示（不进行行缓冲）
+  if (dir==3) {
+    flushBuf(0);
+    var tg3 = 'RX<<' + (src?'['+src+']':'') + ' ';
+    var txt3 = ($('sDisp').value==='HEX') ? bytesToHex(bytes) : decodeText(bytes, $('sCs').value);
+    pushLine(ts+tg3+txt3, 'rx');
+    return;
+  }
   var tag = (dir==0?'RX<<':'TX>>') + (src?'['+src+']':'') + ' ';
-  var cls = dir==0?'rx':'tx';
   if ($('sDisp').value === 'HEX') {
     pushLine(ts+tag+bytesToHex(bytes), cls);
   } else {
@@ -454,7 +472,8 @@ function renderSvcs(j){
     box.innerHTML='<span class="dim">'+(connected?'（未发现服务）':'（未连接）')+'</span>';
     return;
   }
-  notifyHandle = j.nt || 0;
+  notifyList = j.nt || [];  // 已订阅句柄数组
+  notifyOn = notifyList.length > 0;
   handleMap = {};  // 句柄 -> 显示名（用于终端标注数据来源）
   j.s.forEach(function(sv){
     var sn = svcName(sv.u);
@@ -488,7 +507,7 @@ function renderSvcs(j){
         row.appendChild(br);
       }
       if (c.p & 0x30) {
-        var on = notifyHandle === c.h;
+        var on = notifyList.indexOf(c.h) >= 0;
         var bn=document.createElement('button'); bn.className='mini'+(on?' on':''); bn.textContent=on?'🔔监听中':'🔔监听';
         bn.onclick=function(){ cmd('/ble/notify?on='+(on?'0':'1')+'&svc='+encodeURIComponent(svc.u)+'&chr='+encodeURIComponent(c.u)); setTimeout(svcsRefresh, 400); };
         row.appendChild(bn);
@@ -969,6 +988,69 @@ $('cTimer').onchange=function(){
   if(this.checked){var s=parseFloat($('iTimer').value);if(!(s>0.01))s=1;timerH=setInterval(doSend,s*1000);$('iTimer').disabled=true;}
   else{if(timerH)clearInterval(timerH);timerH=null;$('iTimer').disabled=false;}
 };
+
+// ===== 侧栏拖拽调宽 =====
+function makeResizer(divid, col, which, minW, maxW){
+  var d = $(divid), startX = 0, startW = 0;
+  d.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    d.setPointerCapture(e.pointerId);
+    startX = e.clientX;
+    startW = col.offsetWidth;
+    d.classList.add('active');
+    var onMove = function(ev){
+      var delta = ev.clientX - startX;
+      var w = which==='left' ? startW + delta : startW - delta;
+      w = Math.max(minW, Math.min(maxW, w));
+      col.style.width = w + 'px';
+    };
+    var onUp = function(){
+      d.classList.remove('active');
+      LS.set('ble-w-' + which, col.style.width);
+      d.removeEventListener('pointermove', onMove);
+      d.removeEventListener('pointerup', onUp);
+    };
+    d.addEventListener('pointermove', onMove);
+    d.addEventListener('pointerup', onUp);
+  });
+}
+makeResizer('divL', document.querySelector('.col-left'), 'left', 230, 480);
+makeResizer('divR', document.querySelector('.col-right'), 'right', 250, 520);
+// 恢复上次拖拽宽度
+(function(){
+  var wl = LS.get('ble-w-left'); if (wl) document.querySelector('.col-left').style.width = wl;
+  var wr = LS.get('ble-w-right'); if (wr) document.querySelector('.col-right').style.width = wr;
+})();
+
+// ===== 扫描列表高度拖拽 =====
+function makeHResizer(id, el, key, minH){
+  var d = $(id), sy = 0, sh = 0;
+  d.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    d.setPointerCapture(e.pointerId);
+    sy = e.clientY;
+    sh = el.offsetHeight;
+    d.classList.add('active');
+    var mv = function(ev){
+      var h = sh + (ev.clientY - sy);
+      h = Math.max(minH, Math.min(Math.floor(window.innerHeight * 0.6), h));
+      el.style.height = h + 'px';
+    };
+    var up = function(){
+      d.classList.remove('active');
+      LS.set('ble-h-' + key, el.style.height);
+      d.removeEventListener('pointermove', mv);
+      d.removeEventListener('pointerup', up);
+    };
+    d.addEventListener('pointermove', mv);
+    d.addEventListener('pointerup', up);
+  });
+}
+makeHResizer('divH', document.getElementById('scanPanel'), 'scan', 140);
+(function(){
+  var hs = LS.get('ble-h-scan');
+  if (hs) document.getElementById('scanPanel').style.height = hs;
+})();
 
 // ===== 初始化（任何环节出错都不影响轮询与按钮）=====
 try { loadModels(); loadCmds(); loadHistory(); renderCmds(); $('sFmt').dataset.last='TEXT'; }

@@ -77,7 +77,8 @@ esp32:
       CONFIG_LWIP_TCP_WND_DEFAULT: "16384"
       CONFIG_SPI_FLASH_YIELD_DURING_ERASE: "y"
       CONFIG_CAMERA_SC202CS: "y"
-      CONFIG_CAMERA_SC202CS_AUTO_DETECT: "y"
+      # (CONFIG_CAMERA_SC202CS_AUTO_DETECT does not exist in esp_cam_sensor
+      # 2.x; only the MIPI-specific auto-detect below is real.)
       CONFIG_CAMERA_SC202CS_AUTO_DETECT_MIPI_INTERFACE_SENSOR: "y"
       CONFIG_CAMERA_SC202CS_MIPI_RAW8_1280X720_30FPS: "y"
       CONFIG_CAMERA_SC202CS_DEFAULT_IPA_JSON_CONFIGURATION_FILE: "y"
@@ -1170,3 +1171,7 @@ m5_tab5_camera:
   jpeg_quality: 12
   framerate: 30
   internal: false
+  # Sensor orientation note: SC202CS stays unflipped (esp_video fixes the ISP
+  # demosaic phase to the sensor's BGGR format; sensor-level flip breaks
+  # colour). The component rotates the demosaiced frame 180° in hardware
+  # (PPA), matching the M5Stack factory firmware behaviour.

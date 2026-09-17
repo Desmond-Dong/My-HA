@@ -49,7 +49,7 @@ struct ScanEntry {
 
 // 终端日志事件（原始字节，由前端按显示格式渲染）
 struct LogEvent {
-  uint8_t dir;     // 0=RX 1=TX 2=SYS
+  uint8_t dir;     // 0=RX(notify) 1=TX 2=SYS 3=RX(read 读取结果，前端立即整行显示)
   uint16_t handle; // 来源特征句柄（0=无）
   uint32_t ts;     // millis()
   std::vector<uint8_t> data;
@@ -91,6 +91,7 @@ class BleDebugTool : public BLEClientBase {
   void sys_log_(const std::string &msg);
   void append_log_(const char *direction, const uint8_t *data, size_t len);
   void append_log_h_(const char *direction, uint16_t handle, const uint8_t *data, size_t len);
+  void append_read_(uint16_t handle, const uint8_t *data, size_t len);
   void append_log_line_(const std::string &line);
   void add_event_(uint8_t dir, uint16_t handle, const uint8_t *data, size_t len);
   std::string format_event_line_(const LogEvent &e) const;
@@ -150,7 +151,7 @@ class BleDebugTool : public BLEClientBase {
   uint16_t tx_handle_{BLE_DEBUG_NO_HANDLE};
 
   // 状态
-  uint16_t notify_handle_{BLE_DEBUG_NO_HANDLE};
+  std::vector<uint16_t> notify_handles_;  // 已订阅通知的特征句柄（支持多路）
   std::string connected_name_;
   bool intentional_disconnect_{false};
 
