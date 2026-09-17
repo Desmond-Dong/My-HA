@@ -21,7 +21,7 @@ blueprint:
     2. 在 "遥控器" 选择该遥控器设备。
     3. 在 "通道 0"~"通道 3" 各选择一个设备并拖动步进条，未用的通道留空即可。
 
-  source_url: https://github.com/your-repo/shelly_blu_remote_control_zb_bthome.yaml
+  source_url: https://github.com/Desmond-Dong/My-HA/blob/main/Blueprints/shelly_blu_remote_control_zb_bthome.yaml
   domain: automation
   homeassistant:
     min_version: "2024.6.0"
