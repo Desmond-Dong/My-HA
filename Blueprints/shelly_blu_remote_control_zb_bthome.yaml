@@ -4,25 +4,22 @@ blueprint:
     Control up to 4 different devices with your Shelly BLU Remote Control ZB
     via the BTHome (Bluetooth) integration.
 
-    按 < > 键切换通道 (0->1->2->3->0)，蓝图读取 sensor.*_channel 判断当前通道。
-    每个通道只需选择一个设备 + 一个滚轮步进条，按键和滚轮自动按该设备类型工作：
+    只需选择 1 个遥控器设备，按键/滚轮/通道全部自动识别：
+    - 按 < > 键切换通道 (0->1->2->3->0)，蓝图自动读取该遥控器的 channel 传感器。
+    - 每个通道选择一个设备 + 一个滚轮步进条，步进值即百分比(1=1%)：
+        灯 light      -> 明暗（1% 亮度 × 步进）
+        窗帘 cover    -> 开合%（步进%，自动限制 0-100）
+        多媒体 media_player -> 音量（步进%）
+        空调 climate  -> 温度（0.1度 × 步进）
+      步进条范围 1-100，默认 1：灯≈2.5亮度、窗帘1%、音量0.01、温度0.1。
     - 左键(按键1) = 开，右键(按键2) = 关
       （灯/开关/风扇/播放器/空调/辅助开关/脚本 -> turn_on/turn_off；
         窗帘 -> open_cover/close_cover）
-    - 滚轮 = 按设备类型自动调节（左旋增、右旋减）：
-        灯 light      -> 明暗（步进×2.55）
-        窗帘 cover    -> 开合%（步进直接为位置百分比，自动限制 0-100）
-        多媒体 media_player -> 音量（步进×0.01）
-        空调 climate  -> 温度（步进×0.1）
-      步进条范围 1-100，默认 10：灯=每格约25亮度、窗帘=每格10%、音量=每格0.10、温度=每格1.0。
-      方向不符可在 YAML 里把 sign 互换。
 
     ## 使用说明
     1. 以 BTHome 模式配对遥控器（任意键快速按 4 次）。
-    2. 在 "遥控器设置" 标签选择 4 个实体：event.*_button_1、event.*_button_2、
-       event.*_dimmer、sensor.*_channel。
-    3. 在 "通道 0"~"通道 3" 标签为每个通道选择一个设备，并可单独设置该通道的滚轮步进。
-    4. 未使用的通道留空即可。
+    2. 在 "遥控器" 选择该遥控器设备。
+    3. 在 "通道 0"~"通道 3" 各选择一个设备并拖动步进条，未用的通道留空即可。
 
   source_url: https://github.com/your-repo/shelly_blu_remote_control_zb_bthome.yaml
   domain: automation
@@ -30,55 +27,14 @@ blueprint:
     min_version: "2024.6.0"
 
   input:
-    # ------------------------------------------------------------------
-    # 遥控器设置
-    # ------------------------------------------------------------------
-    setup:
-      name: 遥控器设置
-      icon: mdi:remote
-      input:
-        button1_event:
-          name: 左键 事件实体
-          description: event.*_button_1（左键 = 开）
-          selector:
-            entity:
-              domain: event
-        button2_event:
-          name: 右键 事件实体
-          description: event.*_button_2（右键 = 关）
-          selector:
-            entity:
-              domain: event
-        dimmer_event:
-          name: 滚轮事件实体
-          description: event.*_dimmer
-          selector:
-            entity:
-              domain: event
-        channel_sensor:
-          name: 通道传感器
-          description: sensor.*_channel (0-3)
-          selector:
-            entity:
-              domain: sensor
-        b1_event_type:
-          name: 左键 事件类型
-          description: 触发左键(event_type)，通常 press（仅响应单击）
-          selector:
-            text:
-              multiline: false
-          default: press
-        b2_event_type:
-          name: 右键 事件类型
-          description: 触发右键(event_type)，通常 press
-          selector:
-            text:
-              multiline: false
-          default: press
+    remote:
+      name: 遥控器
+      description: 选择 BTHome 遥控器设备（自动识别按键、滚轮与通道）
+      selector:
+        device:
+          filter:
+            - integration: bthome
 
-    # ------------------------------------------------------------------
-    # 通道 0
-    # ------------------------------------------------------------------
     channel_0:
       name: 通道 0
       icon: mdi:numeric-0-circle
@@ -100,18 +56,15 @@ blueprint:
           default: ""
         ch0_step:
           name: 滚轮步进
-          description: 通道0 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          description: 通道0 灵敏度(1-100)：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
           selector:
             number:
               min: 1
               max: 100
               step: 1
               mode: slider
-          default: 10
+          default: 1
 
-    # ------------------------------------------------------------------
-    # 通道 1
-    # ------------------------------------------------------------------
     channel_1:
       name: 通道 1
       icon: mdi:numeric-1-circle
@@ -133,18 +86,15 @@ blueprint:
           default: ""
         ch1_step:
           name: 滚轮步进
-          description: 通道1 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          description: 通道1 灵敏度(1-100)：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
           selector:
             number:
               min: 1
               max: 100
               step: 1
               mode: slider
-          default: 10
+          default: 1
 
-    # ------------------------------------------------------------------
-    # 通道 2
-    # ------------------------------------------------------------------
     channel_2:
       name: 通道 2
       icon: mdi:numeric-2-circle
@@ -166,18 +116,15 @@ blueprint:
           default: ""
         ch2_step:
           name: 滚轮步进
-          description: 通道2 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          description: 通道2 灵敏度(1-100)：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
           selector:
             number:
               min: 1
               max: 100
               step: 1
               mode: slider
-          default: 10
+          default: 1
 
-    # ------------------------------------------------------------------
-    # 通道 3
-    # ------------------------------------------------------------------
     channel_3:
       name: 通道 3
       icon: mdi:numeric-3-circle
@@ -199,39 +146,36 @@ blueprint:
           default: ""
         ch3_step:
           name: 滚轮步进
-          description: 通道3 灵敏度(1-100)，按设备类型自动换算：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
+          description: 通道3 灵敏度(1-100)：灯=明暗/窗帘=开合%/播放器=音量/空调=温度
           selector:
             number:
               min: 1
               max: 100
               step: 1
               mode: slider
-          default: 10
+          default: 1
 
 mode: queued
 max: 100
 max_exceeded: silent
 
 trigger:
-  - platform: state
-    entity_id: !input button1_event
-    id: b1
-  - platform: state
-    entity_id: !input button2_event
-    id: b2
-  - platform: state
-    entity_id: !input dimmer_event
-    id: dim
+  - platform: event
+    event_type: bthome_ble_event
+    event_data:
+      device_id: !input remote
+    id: bthome
 
 action:
   - variables:
-      sensor_channel: !input channel_sensor
-      ch_state: "{{ states(sensor_channel) | int(-1) }}"
-      evt: "{{ trigger.to_state.attributes.get('event_type', '') }}"
-      steps: "{{ trigger.to_state.attributes.get('steps', 0) | int(0) }}"
-      b1_match: !input b1_event_type
-      b2_match: !input b2_event_type
-      sign: "{{ 1 if evt == 'rotate_left' else -1 }}"
+      remote_device: !input remote
+      ch_ent: >-
+        {{ device_entities(remote_device) | select('search', 'channel') | list | first | default('') }}
+      ch_state: "{{ (states(ch_ent) | int(-1)) if ch_ent else -1 }}"
+      eclass: "{{ trigger.event.data.event_class | default('') }}"
+      etype: "{{ trigger.event.data.event_type | default('') }}"
+      steps: "{{ (trigger.event.data.event_properties or {}).get('steps', 0) | int(0) }}"
+      sign: "{{ 1 if etype == 'rotate_left' else -1 }}"
       ch0_step_v: !input ch0_step
       ch1_step_v: !input ch1_step
       ch2_step_v: !input ch2_step
@@ -291,9 +235,7 @@ action:
         sequence:
           - choose:
               - conditions:
-                  - condition: trigger
-                    id: b1
-                  - "{{ evt == b1_match }}"
+                  - "{{ eclass == 'button_1' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -305,9 +247,7 @@ action:
                             target:
                               entity_id: "{{ ch0_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: b2
-                  - "{{ evt == b2_match }}"
+                  - "{{ eclass == 'button_2' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -319,9 +259,7 @@ action:
                             target:
                               entity_id: "{{ ch0_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: dim
-                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                  - "{{ eclass == 'dimmer' and etype in ['rotate_left', 'rotate_right'] and steps > 0 }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -374,9 +312,7 @@ action:
         sequence:
           - choose:
               - conditions:
-                  - condition: trigger
-                    id: b1
-                  - "{{ evt == b1_match }}"
+                  - "{{ eclass == 'button_1' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -388,9 +324,7 @@ action:
                             target:
                               entity_id: "{{ ch1_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: b2
-                  - "{{ evt == b2_match }}"
+                  - "{{ eclass == 'button_2' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -402,9 +336,7 @@ action:
                             target:
                               entity_id: "{{ ch1_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: dim
-                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                  - "{{ eclass == 'dimmer' and etype in ['rotate_left', 'rotate_right'] and steps > 0 }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -457,9 +389,7 @@ action:
         sequence:
           - choose:
               - conditions:
-                  - condition: trigger
-                    id: b1
-                  - "{{ evt == b1_match }}"
+                  - "{{ eclass == 'button_1' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -471,9 +401,7 @@ action:
                             target:
                               entity_id: "{{ ch2_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: b2
-                  - "{{ evt == b2_match }}"
+                  - "{{ eclass == 'button_2' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -485,9 +413,7 @@ action:
                             target:
                               entity_id: "{{ ch2_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: dim
-                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                  - "{{ eclass == 'dimmer' and etype in ['rotate_left', 'rotate_right'] and steps > 0 }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -540,9 +466,7 @@ action:
         sequence:
           - choose:
               - conditions:
-                  - condition: trigger
-                    id: b1
-                  - "{{ evt == b1_match }}"
+                  - "{{ eclass == 'button_1' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -554,9 +478,7 @@ action:
                             target:
                               entity_id: "{{ ch3_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: b2
-                  - "{{ evt == b2_match }}"
+                  - "{{ eclass == 'button_2' and etype == 'press' }}"
                 sequence:
                   - choose:
                       - conditions:
@@ -568,9 +490,7 @@ action:
                             target:
                               entity_id: "{{ ch3_device_ent }}"
               - conditions:
-                  - condition: trigger
-                    id: dim
-                  - "{{ evt in ['rotate_left', 'rotate_right'] and steps > 0 }}"
+                  - "{{ eclass == 'dimmer' and etype in ['rotate_left', 'rotate_right'] and steps > 0 }}"
                 sequence:
                   - choose:
                       - conditions:
