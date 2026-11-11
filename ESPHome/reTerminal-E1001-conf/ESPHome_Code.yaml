@@ -1,3 +1,14 @@
+# =====================================================================
+# reTerminal E1001 (7.5" 黑白墨水屏 800x480) — 纯 YAML 原生绘制
+# 不再依赖 Lovelace 截图插件，复刻原 "E1001" 视图布局; 整屏白底黑字(墨水屏标准观感)
+#   顶部 : 一行两行式胶囊徽章(居中): Doorbell / OS DAU / HAOS Star / Wi-Fi /
+#          E1001 电量 / E1001 温度 / E1001 湿度
+#   左列 : 12 小时制大时钟 + 天气卡(当前+5日预报) + 今日日程(calendar.todo)
+#   右列 : Uptime Kuma 服务在线状态列表(8 项)
+# 中文显示参考 E1002: 本地字体 + glyphs 白名单; 动态中文(日程标题/状态卡中文)
+# 用全量字表 f_body (font_glyphs_cjk.yaml 需与本文件同目录)。
+# 排版已用离线渲染器逐像素核对(preview_render.py 可重新生成预览(需 pillow, 数据改为样例值))。
+# =====================================================================
 esphome:
   name: e1001
   friendly_name: E1001
@@ -7,9 +18,11 @@ esphome:
       - switch.turn_on: mic_enable
       - output.turn_on: bsp_sd_enable
       - pcf8563.read_time:               # 无网络时用 RTC 恢复系统时间
-      - delay: 30s
-      - component.update: dashboard_image
- #     - output.turn_on: bsp_sd_enable
+      - delay: 25s                       # 等 HA 连接与数据到位
+      - script.execute: fetch_forecast
+      - script.execute: fetch_events
+      - delay: 3s
+      - component.update: epaper_display
       - output.turn_on: bsp_battery_enable
       - delay: 200ms
       - component.update: battery_voltage
@@ -29,6 +42,32 @@ esp32:
     advanced:
       # ESP-IDF 对 32MB flash 的支持被标记为实验性，OTA 必须开启此项
       enable_idf_experimental_features: true
+
+# ---------------------------------------------------------------------
+# ↓↓↓ 界面数据来源（与 Lovelace view "E1001" 的卡片/徽章一一对应） ↓↓↓
+substitutions:
+  weather_entity: "weather.he_feng_tian_qi"                        # 和风天气（当前+5日预报）
+  calendar_entity: "calendar.todo"                                 # 今日日程（today-card 同源）
+  doorbell_battery_entity: "sensor.ezviz_bc728524_battery_level"   # 门铃电池（顶部徽章1）
+  dau_entity: "sensor.haos_clients_ha_ke_hu_duan_shu_today"        # OS DAU（顶部徽章2）
+  star_entity: "sensor.ha_china_haos_cn_stars"                     # HAOS Star（顶部徽章3）
+  status1_entity: "sensor.guan_fang_wang_zhan_status"              # 官方网站
+  status1_label: "官方网站"
+  status2_entity: "sensor.haos_otasheng_ji_fu_wu_status"           # HAOS OTA升级服务
+  status2_label: "HAOS OTA升级服务"
+  status3_entity: "sensor.haos_ban_ben_fu_wu_status"               # HAOS 版本服务
+  status3_label: "HAOS 版本服务"
+  status4_entity: "sensor.haoszai_xian_zhuang_tai_jian_ce_fu_wu_status"   # 在线状态检测服务
+  status4_label: "HAOS在线状态检测服务"
+  status5_entity: "sensor.hacsji_su_ban_gong_xiang_tokenfu_wu_status"     # 共享Token服务
+  status5_label: "HACS极速版共享Token服务"
+  status6_entity: "sensor.haos_dockerjing_xiang_jia_su_fu_wu_zi_jia_zhu_jing_xiang_status"
+  status6_label: "Docker镜像加速（自架主镜像）"
+  status7_entity: "sensor.haos_dockerjing_xiang_jia_su_fu_wu_gong_gong_zhu_jing_xiang_status"
+  status7_label: "Docker镜像加速（公共主镜像）"
+  status8_entity: "sensor.haos_dockerjing_xiang_jia_su_fu_wu_gong_gong_bei_yong_jing_xiang_2_status"
+  status8_label: "Docker镜像加速（公共备用2）"
+
 # Enable logging
 logger:
   hardware_uart: UART0
@@ -42,6 +81,8 @@ api:
     key: "lY+oz71tYyiQ8XgimOxMd6pYEyWhLzzXqhNYsZatTmw="
   on_client_connected:
     - micro_wake_word.start:
+    - script.execute: fetch_forecast
+    - script.execute: fetch_events
   actions: # for playing music via Home Assistant
     - action: play_song
       variables:
@@ -156,7 +197,7 @@ micro_wake_word:
 debug:
   update_interval: 30s
 
-    
+
 # SPI / I²C
 spi:
   clk_pin: GPIO7
@@ -181,11 +222,8 @@ switch:
     name: "Refresh"
     id: refresh_display
     turn_on_action:
-      - lambda: |-
-          id(dashboard_image).set_url(id(custom_url_input).state);
-          id(dashboard_image).update();
-          
-      - delay: 500ms
+      - component.update: epaper_display
+      - delay: 200ms
       - switch.turn_off: refresh_display
   - platform: gpio
     pin: GPIO38
@@ -204,17 +242,133 @@ switch:
       - lambda: 'id(ble_tracker)->start_scan();'
     turn_off_action:
       - lambda: 'id(ble_tracker)->stop_scan();'
-#  - platform: template
-#    name: "Force Deep Sleep"
-#    turn_on_action:
-#      - logger.log:
-#          format: "进入休眠 %d 分钟"
-#          args: [ 'id(sleep_minutes)' ]
-#      - deep_sleep.enter:
-#          id: deep_sleep_1
-#          sleep_duration: !lambda 'return (id(sleep_minutes) * 60000);'
 
-            
+script:
+  # 调用 HA weather.get_forecasts 获取 5 日预报（最高/最低温 + 天气现象 + 日期）
+  - id: fetch_forecast
+    mode: queued
+    then:
+      - homeassistant.action:
+          action: weather.get_forecasts
+          data:
+            entity_id: ${weather_entity}
+            type: daily
+          capture_response: true
+          on_success:
+            - lambda: |-
+                #include "esphome/components/json/json_util.h"
+                JsonArrayConst fc = response["response"]["${weather_entity}"]["forecast"];
+                int n = 0;
+                std::string sig;
+                if (!fc.isNull()) {
+                  for (JsonObjectConst d : fc) {
+                    if (n >= 5) break;
+                    // 字段名兜底：不同 HA 版本可能带/不带 native_ 前缀
+                    float hi = d["temperature"] | d["native_temperature"] | NAN;
+                    float lo = d["templow"] | d["native_templow"] | NAN;
+                    const char *dt = d["datetime"] | (const char *) "";
+                    const char *cd = d["condition"] | (const char *) "";
+                    id(fc_high)[n] = hi;
+                    id(fc_low)[n] = lo;
+                    id(fc_cond)[n] = cd;
+                    // 由日期推星期（Sakamoto 算法, 0=周日），datetime 形如 2026-10-07T00:00:00+00:00
+                    int wd = 0;
+                    if (strlen(dt) >= 10) {
+                      int y = atoi(dt);
+                      int m = atoi(dt + 5);
+                      int dd = atoi(dt + 8);
+                      static const int TBL[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6};
+                      wd = (y + y / 4 - y / 100 + y / 400 + TBL[m - 1] + dd) % 7;
+                    }
+                    id(fc_wd)[n] = wd;
+                    char fbuf[48];
+                    snprintf(fbuf, sizeof(fbuf), "%d|%.1f/%.1f|", wd, hi, lo);
+                    sig += fbuf;
+                    sig += cd;
+                    n++;
+                  }
+                }
+                id(fc_count) = n;
+                id(fc_valid) = (n > 0);
+                if (sig != id(fc_sig)) {
+                  id(fc_sig) = sig;
+                  id(refresh_soon).execute();
+                }
+          on_error:
+            - lambda: |-
+                ESP_LOGW("fc", "weather.get_forecasts failed");
+
+  # 调用 HA calendar.get_events 获取今日日程
+  - id: fetch_events
+    mode: queued
+    then:
+      - homeassistant.action:
+          action: calendar.get_events
+          data:
+            entity_id: ${calendar_entity}
+            # action 的 data 值只能是字符串，用起止时间限定"今天"
+            start_date_time: !lambda |-
+                auto n = id(ha_time).now();
+                char buf[32];
+                snprintf(buf, sizeof(buf), "%04d-%02d-%02dT00:00:00", n.year, n.month, n.day_of_month);
+                return std::string(buf);
+            end_date_time: !lambda |-
+                auto n = id(ha_time).now();
+                auto t = esphome::ESPTime::from_epoch_local(n.timestamp + 86400);
+                char buf[32];
+                snprintf(buf, sizeof(buf), "%04d-%02d-%02dT00:00:00", t.year, t.month, t.day_of_month);
+                return std::string(buf);
+          capture_response: true
+          on_success:
+            - lambda: |-
+                // today-card 配置: advance 0 / show_past_events false / 全天事件也显示
+                auto nowt = id(ha_time).now();
+                char nowbuf[20] = "";
+                if (nowt.is_valid())
+                  snprintf(nowbuf, sizeof(nowbuf), "%04d-%02d-%02dT%02d:%02d",
+                           nowt.year, nowt.month, nowt.day_of_month, nowt.hour, nowt.minute);
+                JsonArrayConst evs = response["response"]["${calendar_entity}"]["events"];
+                int n = 0;
+                std::string sig;
+                if (!evs.isNull()) {
+                  for (JsonObjectConst e : evs) {
+                    if (n >= 4) break;
+                    const char *st = e["start"] | (const char *) "";
+                    const char *en = e["end"] | (const char *) "";
+                    const char *su = e["summary"] | (const char *) "";
+                    std::string send_ = en;
+                    // 过滤已结束的日程（ISO 时间字符串可直接按字典序比较）
+                    if (nowbuf[0] != 0 && send_.size() >= 16 && send_.compare(0, 16, nowbuf) < 0) continue;
+                    // 全天事件 start 为纯日期，带时间的为 2026-10-07T09:00:00+08:00
+                    std::string sst = st;
+                    std::string tm = "全天";
+                    if (sst.size() >= 16 && sst[10] == 'T') tm = sst.substr(11, 5);
+                    id(ev_time)[n] = tm;
+                    id(ev_title)[n] = su;
+                    sig += tm;
+                    sig += "|";
+                    sig += su;
+                    sig += ";";
+                    n++;
+                  }
+                }
+                id(ev_count) = n;
+                id(ev_fetched) = true;
+                if (sig != id(ev_sig)) {
+                  id(ev_sig) = sig;
+                  id(refresh_soon).execute();
+                }
+          on_error:
+            - lambda: |-
+                ESP_LOGW("cal", "calendar.get_events failed");
+
+  # 实体数据变化后 5s 合并刷新一次屏幕(防抖: mode restart 会在连续变化时重新计时)
+  - id: refresh_soon
+    mode: restart
+    then:
+      - delay: 5s
+      - component.update: epaper_display
+
 sensor:
   - platform: sht4x
     temperature:
@@ -305,16 +459,31 @@ sensor:
     icon: "mdi:refresh"
     update_interval: 60s
     lambda: 'return (float) id(disp_count);'
-text:
-  - platform: template
-    name: "Custom Image URL"
-    id: custom_url_input
-    mode: TEXT
-    # 这里你可以填入你想给第二页预设的默认地址
-    initial_value: "http://172.16.1.119:10000/lovelace/4?viewport=800x480&eink=2&format=bmp&lang=zh-cn"
-    optimistic: true
-    restore_value: true
-    max_length: 255
+
+  # ---- 来自 HA 的徽章/天气数据 ----
+  - platform: homeassistant
+    id: doorbell_battery
+    name: "Doorbell Battery"
+    internal: true
+    entity_id: ${doorbell_battery_entity}
+    unit_of_measurement: "%"
+  - platform: homeassistant
+    id: dau_clients
+    name: "CS DAU Clients"
+    internal: true
+    entity_id: ${dau_entity}
+  - platform: homeassistant
+    id: haos_stars
+    name: "HAOS Stars"
+    internal: true
+    entity_id: ${star_entity}
+  - platform: homeassistant
+    id: cur_temp
+    name: "Current Temp"
+    internal: true
+    entity_id: ${weather_entity}
+    attribute: temperature
+
 text_sensor:
   # ---- 诊断信息 ----
   - platform: debug
@@ -347,6 +516,81 @@ text_sensor:
     name: "ESPHome Version"
     entity_category: diagnostic
 
+  # 天气现象（实体状态: sunny/rainy/... ）
+  - platform: homeassistant
+    id: weather_condition
+    name: "Weather Condition"
+    internal: true
+    entity_id: ${weather_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  # Uptime Kuma 服务状态（up / down）
+  - platform: homeassistant
+    id: st1
+    name: "Status 1"
+    internal: true
+    entity_id: ${status1_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st2
+    name: "Status 2"
+    internal: true
+    entity_id: ${status2_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st3
+    name: "Status 3"
+    internal: true
+    entity_id: ${status3_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st4
+    name: "Status 4"
+    internal: true
+    entity_id: ${status4_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st5
+    name: "Status 5"
+    internal: true
+    entity_id: ${status5_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st6
+    name: "Status 6"
+    internal: true
+    entity_id: ${status6_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st7
+    name: "Status 7"
+    internal: true
+    entity_id: ${status7_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+  - platform: homeassistant
+    id: st8
+    name: "Status 8"
+    internal: true
+    entity_id: ${status8_entity}
+    on_value:
+      then:
+        - script.execute: refresh_soon
+
 button:
   - platform: restart
     name: "Restart"
@@ -372,6 +616,7 @@ output:
 binary_sensor:
   - platform: status
     name: "API Connected"
+    id: api_connected
     entity_category: diagnostic
   - platform: gpio
     pin:
@@ -381,7 +626,7 @@ binary_sensor:
     id: sd_card_detect
     name: "SD Card Detected"
     entity_category: diagnostic
-  - platform: gpio    # Next page / Voice assistant
+  - platform: gpio    # Key1 / Voice assistant
     pin:
       number: GPIO3
       mode: INPUT_PULLUP
@@ -393,7 +638,7 @@ binary_sensor:
       - voice_assistant.start:
     on_release:
       - voice_assistant.stop:
-  - platform: gpio     # Prev page
+  - platform: gpio     # Key2 手动刷新
     pin:
       number: GPIO4
       mode: INPUT_PULLUP
@@ -403,6 +648,8 @@ binary_sensor:
     filters:
       - delayed_on: 30ms
       - delayed_off: 30ms
+    on_press:
+      - component.update: epaper_display
 
   - platform: gpio     # Key3 物理刷新按键
     pin:
@@ -412,21 +659,8 @@ binary_sensor:
     id: key3
     name: "Key3"
     on_press:
-      - component.update: dashboard_image
-          
+      - component.update: epaper_display
 
-  # - platform: gpio
-  #   pin:
-  #     number: GPIO4
-  #     mode: INPUT_PULLUP
-  #     inverted: true
-  #   id: key2
-  #   name: "Key2"
-  #   on_press:
-  #     then:
-  #       - lambda: |-
-  #           id(page_index) = (id(page_index) - 1 + 3) % 3;
-  #           id(epaper_display).update();
 
 time:
   - platform: homeassistant
@@ -434,6 +668,9 @@ time:
     on_time_sync:
       then:
         - pcf8563.write_time:
+    # 注意: 不做任何定时刷屏(纯事件驱动)。
+    # 刷新来源: 实体数据变化(st1~st8 / weather_condition on_value、预报/日程数据变化)
+    # 经 refresh_soon 防抖触发; 以及 Key2/Key3/Refresh 开关手动刷新; 开机首刷。
   - platform: pcf8563
     id: rtc_time
     address: 0x51
@@ -444,60 +681,212 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: '0'
+  # ---- 5 日预报 ----
+  - id: fc_count
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: fc_valid
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: fc_high
+    type: 'float[5]'
+    restore_value: no
+  - id: fc_low
+    type: 'float[5]'
+    restore_value: no
+  - id: fc_wd
+    type: 'int[5]'
+    restore_value: no
+  - id: fc_cond
+    type: 'std::string[5]'
+    restore_value: no
+  # ---- 今日日程 ----
+  - id: ev_fetched
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: ev_count
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: ev_time
+    type: 'std::string[4]'
+    restore_value: no
+  - id: ev_title
+    type: 'std::string[4]'
+    restore_value: no
+  # 预报/日程数据签名: 只有内容变化才触发刷屏(纯事件驱动)
+  - id: fc_sig
+    type: std::string
+    restore_value: no
+  - id: ev_sig
+    type: std::string
+    restore_value: no
 
-##number:
- # - platform: template
-#    name: "Sleep Minutes"
-#    id: sleep_minutes_number
-#    optimistic: true
-#    min_value: 1
-#    max_value: 360
-#    step: 1
-#    set_action:
-#      - lambda: |-
-#          id(sleep_minutes) = (int)x;
+interval:
+  - interval: 1h
+    then:
+      - script.execute: fetch_forecast
+  - interval: 30min
+    then:
+      - script.execute: fetch_events
+  - interval: 5min
+    then:
+      # 启动初期拉取失败时自动重试
+      - if:
+          condition:
+            lambda: 'return !id(fc_valid);'
+          then:
+            - script.execute: fetch_forecast
+      - if:
+          condition:
+            lambda: 'return !id(ev_fetched);'
+          then:
+            - script.execute: fetch_events
 
+# ---------------------------------------------------------------------
+# 字体（本地 fonts/ 目录，与 E1002 相同布局，无需联网下载）
+# 未写 glyphs 的条目用默认 ASCII 字表；写了 glyphs 的是"白名单"，新增固定文案记得补字。
+# 动态中文（日程标题/状态卡标签）用全量字表 f_body。
+# MDI 图标码位已逐一与 fonts/materialdesignicons-webfont.ttf 的 cmap 核对。
+# ---------------------------------------------------------------------
+font:
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Black.ttf
+    id: f_clock
+    size: 42
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Bold.ttf
+    id: f_date
+    size: 15
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Black.ttf
+    id: f_cond
+    size: 22
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Medium.ttf
+    id: f_wsub
+    size: 11
+    glyphs: "天气预报"
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Black.ttf
+    id: f_temp
+    size: 28
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Medium.ttf
+    id: f_range
+    size: 12
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Bold.ttf
+    id: f_fc_day
+    size: 12
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Bold.ttf
+    id: f_fc_hi
+    size: 13
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Medium.ttf
+    id: f_fc_lo
+    size: 13
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Medium.ttf
+    id: f_bname
+    size: 10
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Bold.ttf
+    id: f_bval
+    size: 13
+  - file:
+      type: local
+      path: fonts/materialdesignicons-webfont.ttf
+    id: f_icon
+    size: 18
+    glyphs:
+      - "󰔏"  # thermometer
+      - "󰖎"  # water-percent
+      - "󰤟"  # wifi-strength-1
+      - "󰤢"  # wifi-strength-2
+      - "󰤥"  # wifi-strength-3
+      - "󰤨"  # wifi-strength-4
+      - "󰤭"  # wifi-strength-off
+      - "󰁹"  # battery
+      - "󰁺"  # battery-10
+      - "󰁻"  # battery-20
+      - "󰁼"  # battery-30
+      - "󰁽"  # battery-40
+      - "󰁾"  # battery-50
+      - "󰁿"  # battery-60
+      - "󰂀"  # battery-70
+      - "󰂁"  # battery-80
+      - "󰂂"  # battery-90
+      - "󰂎"  # battery-outline
+      - "󰂃"  # battery-alert
+      - "󰈈"  # eye
+      - "󰓎"  # star
+      - "󰖙"  # weather-sunny
+      - "󰖔"  # weather-night
+      - "󰖕"  # weather-partly-cloudy
+      - "󰖐"  # weather-cloudy
+      - "󰖑"  # weather-fog
+      - "󰖒"  # weather-hail
+      - "󰖓"  # weather-lightning
+      - "󰙾"  # weather-lightning-rainy
+      - "󰖖"  # weather-pouring
+      - "󰖗"  # weather-rainy
+      - "󰖘"  # weather-snowy
+      - "󰙿"  # weather-snowy-rainy
+      - "󰖝"  # weather-windy
+      - "󰖞"  # weather-windy-variant
+  # 大号天气图标（sunny 画实心圆，其余用此字体）
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Bold.ttf
+    id: f_wicon
+    size: 34
+    glyphs: ""
+    extras:
+      - file:
+          type: local
+          path: fonts/materialdesignicons-webfont.ttf
+        glyphs:
+          - "󰖔"  # weather-night
+          - "󰖕"  # weather-partly-cloudy
+          - "󰖐"  # weather-cloudy
+          - "󰖑"  # weather-fog
+          - "󰖒"  # weather-hail
+          - "󰖓"  # weather-lightning
+          - "󰙾"  # weather-lightning-rainy
+          - "󰖖"  # weather-pouring
+          - "󰖗"  # weather-rainy
+          - "󰖘"  # weather-snowy
+          - "󰙿"  # weather-snowy-rainy
+          - "󰖝"  # weather-windy
+          - "󰖞"  # weather-windy-variant
+  # 动态中文：全量 CJK 字表
+  - file:
+      type: local
+      path: fonts/ZenMaruGothicSC-Medium.ttf
+    id: f_body
+    size: 15
+    glyphs: !include font_glyphs_cjk.yaml
 
-
-
-#deep_sleep:
-#  id: deep_sleep_1
-
-http_request:
-  verify_ssl: false
-  timeout: 10s
-  watchdog_timeout: 15s
-
-#time:
-#  - platform: sntp
-#    id: sntp_time
-#    timezone: Asia/Shanghai
-#    on_time:
-#      # 每个整点触发
-#      - seconds: 0
-#        minutes: 0
-#        then:
-#          - if:
-#              condition:
-#                # 判断小时数不是 1~6
-#                lambda: |-
-#                  auto now = id(sntp_time).now();
-#                  return !(now.hour >= 1 && now.hour < 6);
-#              then:
-#                # 仅非 1~6 点执行更新
-#                - component.update: dashboard_image
-# 在线图片获取
-
-online_image:
-  - id: dashboard_image
-    format: BMP
-    type: BINARY
-    buffer_size: 65535
-    url: http://172.16.1.119:10000/lovelace/2?viewport=800x480&eink=2&format=bmp&lang=zh-cn
-    on_download_finished:
-      - component.update: epaper_display
-
-# 墨水屏显示
+# ---------------------------------------------------------------------
+# 墨水屏（黑白）。注意二值屏取色: Color(255,..)=出墨(黑), Color(0,..)=留白
+# 复刻当前实际显示效果: 白底、描边卡(时钟/状态)黑字、实心黑卡(天气/日程)白字
+# ---------------------------------------------------------------------
 display:
   - platform: waveshare_epaper
     id: epaper_display
@@ -510,7 +899,223 @@ display:
     busy_pin:
       number: GPIO13
       inverted: true
-    update_interval: never   # 不自动刷新，靠 on_time 来触发
+    update_interval: never   # 手动刷新: 每分钟整点 / Key2 / Key3 / Refresh 开关
     lambda: |-
+      // 二值屏取色: 出墨(屏幕上呈黑色)=Color(255,..), 留白(屏幕上呈白色)=Color(0,..)
+      auto INK   = Color(255, 255, 255);
+      auto PAPER = Color(0, 0, 0);
       id(disp_count)++;                     // 刷新次数统计（诊断）
-      it.image(0, 0, id(dashboard_image));
+      it.fill(PAPER);                        // 白色底
+
+      // 圆角矩形填充
+      auto round_fill = [&](int x, int y, int wd, int ht, int r, Color c) {
+        it.filled_rectangle(x + r, y, wd - 2 * r, ht, c);
+        it.filled_rectangle(x, y + r, r, ht - 2 * r, c);
+        it.filled_rectangle(x + wd - r, y + r, r, ht - 2 * r, c);
+        it.filled_circle(x + r, y + r, r, c);
+        it.filled_circle(x + wd - r - 1, y + r, r, c);
+        it.filled_circle(x + r, y + ht - r - 1, r, c);
+        it.filled_circle(x + wd - r - 1, y + ht - r - 1, r, c);
+      };
+      // 圆角描边卡（白底黑描边）
+      auto round_frame = [&](int x, int y, int wd, int ht, int r, int thick, Color c) {
+        round_fill(x, y, wd, ht, r, c);
+        round_fill(x + thick, y + thick, wd - 2 * thick, ht - 2 * thick,
+                   r - thick > 0 ? r - thick : 1, PAPER);
+      };
+
+      auto now = id(ha_time).now();
+      static const char *WD_FULL[7] = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
+      static const char *MO_FULL[12] = {"January", "February", "March", "April", "May", "June", "July",
+                                        "August", "September", "October", "November", "December"};
+      static const char *WD3[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+
+      // 电量图标（≥95 满, <15 告警, 无数据描边）
+      auto bat_ic = [&](float v) -> const char * {
+        if (isnan(v)) return "\U000F008E";
+        if (v < 15) return "\U000F0083";
+        if (v >= 95) return "\U000F0079";
+        static const char *IC[9] = {"\U000F007A", "\U000F007B", "\U000F007C", "\U000F007D",
+                                    "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081",
+                                    "\U000F0082"};
+        return IC[std::min(8, std::max(0, (int) (v / 10) - 1))];
+      };
+      float wrssi = id(wifi_signal1).state;
+      const char *wf_ic = "\U000F092D";
+      if (!isnan(wrssi)) {
+        if (wrssi >= -60) wf_ic = "\U000F0928";
+        else if (wrssi >= -70) wf_ic = "\U000F0925";
+        else if (wrssi >= -80) wf_ic = "\U000F0922";
+        else wf_ic = "\U000F091F";
+      }
+      // 天气现象 -> MDI 图标 / 英文文案（sunny 用实心圆绘制，见下）
+      auto wicon = [](const std::string &s) -> const char * {
+        if (s == "clear-night") return "\U000F0594";
+        if (s == "partlycloudy") return "\U000F0595";
+        if (s == "cloudy") return "\U000F0590";
+        if (s == "fog") return "\U000F0591";
+        if (s == "hail") return "\U000F0592";
+        if (s == "lightning") return "\U000F0593";
+        if (s == "lightning-rainy") return "\U000F067E";
+        if (s == "pouring") return "\U000F0596";
+        if (s == "rainy") return "\U000F0597";
+        if (s == "snowy") return "\U000F0598";
+        if (s == "snowy-rainy") return "\U000F067F";
+        if (s == "windy" || s == "windy-variant") return "\U000F059D";
+        return "\U000F0599";
+      };
+      auto cond_en = [](const std::string &s) -> const char * {
+        if (s == "sunny") return "Sunny";
+        if (s == "clear-night") return "Clear night";
+        if (s == "partlycloudy") return "Partly cloudy";
+        if (s == "cloudy") return "Cloudy";
+        if (s == "fog") return "Fog";
+        if (s == "hail") return "Hail";
+        if (s == "lightning") return "Lightning";
+        if (s == "lightning-rainy") return "Thunderstorm";
+        if (s == "pouring") return "Pouring";
+        if (s == "rainy") return "Rainy";
+        if (s == "snowy") return "Snowy";
+        if (s == "snowy-rainy") return "Sleet";
+        if (s == "windy" || s == "windy-variant") return "Windy";
+        if (s == "exceptional") return "Exceptional";
+        return s.c_str();
+      };
+      auto st_txt = [](const std::string &s) -> const char * {
+        if (s == "up") return "Up";
+        if (s == "down") return "Down";
+        return "--";
+      };
+      // UTF-8 按字符截断
+      auto trunc = [](const std::string &s, size_t maxc) {
+        size_t n = 0, i = 0;
+        while (i < s.size()) {
+          if ((s[i] & 0xC0) != 0x80) { if (n >= maxc) break; n++; }
+          i++;
+        }
+        return s.substr(0, i);
+      };
+      // 千位逗号: 1797 -> 1,797
+      auto comma3 = [](std::string s) -> std::string {
+        size_t end = s.find('.');
+        if (end == std::string::npos) end = s.size();
+        if (end > 3) s.insert(end - 3, ",");
+        return s;
+      };
+
+      // ============ 顶部徽章（一行两行式胶囊，整行居中）============
+      float db = id(doorbell_battery).state;
+      float dau = id(dau_clients).state;
+      float stars = id(haos_stars).state;
+      float ebat = id(battery_level).state;
+      float etmp = id(chip_temp).state;
+      float ehum = id(hum_sensor).state;
+      char t1[24], t2[24], t3[24], t4[24], t5[24], t6[24], t7[24];
+      if (isnan(db)) snprintf(t1, sizeof(t1), "--");
+      else snprintf(t1, sizeof(t1), "%.1f%%", db);
+      if (isnan(dau)) snprintf(t2, sizeof(t2), "-- clients");
+      else snprintf(t2, sizeof(t2), "%s clients", comma3(std::to_string((int) dau)).c_str());
+      if (isnan(stars)) snprintf(t3, sizeof(t3), "-- stars");
+      else snprintf(t3, sizeof(t3), "%.0f stars", stars);
+      if (isnan(wrssi)) snprintf(t4, sizeof(t4), "-- dBm");
+      else snprintf(t4, sizeof(t4), "%.0f dBm", wrssi);
+      if (isnan(ebat)) snprintf(t5, sizeof(t5), "--");
+      else snprintf(t5, sizeof(t5), "%.1f%%", ebat);
+      if (isnan(etmp)) snprintf(t6, sizeof(t6), "--");
+      else snprintf(t6, sizeof(t6), "%.2f°C", etmp);
+      if (isnan(ehum)) snprintf(t7, sizeof(t7), "--");
+      else snprintf(t7, sizeof(t7), "%.1f%%", ehum);
+      auto badge = [&](int x, int wd, const char *icon, const char *name, const char *val) {
+        round_frame(x, 6, wd, 36, 12, 2, INK);
+        it.printf(x + 7, 12, id(f_icon), INK, display::TextAlign::TOP_LEFT, "%s", icon);
+        it.printf(x + 26, 10, id(f_bname), INK, display::TextAlign::TOP_LEFT, "%s", name);
+        it.printf(x + 26, 21, id(f_bval), INK, display::TextAlign::TOP_LEFT, "%s", val);
+      };
+      // 胶囊宽度按字体实测写入(含安全余量)
+      int bw[7] = {88, 116, 101, 97, 88, 95, 83};
+      int bx = (800 - (88 + 116 + 101 + 97 + 88 + 95 + 83 + 36)) / 2;
+      badge(bx, bw[0], bat_ic(db), "Doorbell", t1); bx += bw[0] + 6;
+      badge(bx, bw[1], "\U000F0208", "OS DAU", t2); bx += bw[1] + 6;
+      badge(bx, bw[2], "\U000F04CE", "HAOS Star", t3); bx += bw[2] + 6;
+      badge(bx, bw[3], wf_ic, "Wi-Fi", t4); bx += bw[3] + 6;
+      badge(bx, bw[4], bat_ic(ebat), "E1001", t5); bx += bw[4] + 6;
+      badge(bx, bw[5], "\U000F050F", "E1001", t6); bx += bw[5] + 6;
+      badge(bx, bw[6], "\U000F058E", "E1001", t7);
+
+      // ============ 左列: 时钟卡（12 小时制 + 英文长日期，同原 digital-clock 卡）============
+      round_frame(10, 50, 382, 82, 10, 2, INK);
+      if (now.is_valid()) {
+        int h12 = now.hour % 12;
+        if (h12 == 0) h12 = 12;
+        it.printf(201, 56, id(f_clock), INK, display::TextAlign::TOP_CENTER, "%02d:%02d %s",
+                  h12, now.minute, now.hour < 12 ? "AM" : "PM");
+        it.printf(201, 104, id(f_date), INK, display::TextAlign::TOP_CENTER, "%s, %s %02d, %d",
+                  WD_FULL[(now.day_of_week - 1 + 7) % 7], MO_FULL[(now.month - 1 + 12) % 12],
+                  now.day_of_month, now.year);
+      } else {
+        it.printf(201, 56, id(f_clock), INK, display::TextAlign::TOP_CENTER, "--:--");
+      }
+
+      // ============ 左列: 天气卡（白底黑字）============
+      round_frame(10, 140, 382, 196, 10, 2, INK);
+      std::string cond = id(weather_condition).state;
+      if (cond == "sunny")
+        it.filled_circle(44, 172, 17, INK);   // 晴: 实心圆(同原卡片的太阳)
+      else
+        it.printf(24, 152, id(f_wicon), INK, display::TextAlign::TOP_LEFT, "%s", wicon(cond));
+      it.printf(72, 156, id(f_cond), INK, display::TextAlign::TOP_LEFT, "%s", cond_en(cond));
+      it.printf(72, 186, id(f_wsub), INK, display::TextAlign::TOP_LEFT, "天气预报");
+      float ct = id(cur_temp).state;
+      if (!isnan(ct))
+        it.printf(374, 148, id(f_temp), INK, display::TextAlign::TOP_RIGHT, "%.0f°C", ct);
+      if (id(fc_valid) && !isnan(id(fc_high)[0])) {
+        if (!isnan(id(fc_low)[0]))
+          it.printf(374, 184, id(f_range), INK, display::TextAlign::TOP_RIGHT, "%.0f°C / %.0f°C",
+                    id(fc_low)[0], id(fc_high)[0]);
+        else
+          it.printf(374, 184, id(f_range), INK, display::TextAlign::TOP_RIGHT, "-- / %.0f°C", id(fc_high)[0]);
+      }
+      for (int i = 0; i < id(fc_count) && i < 5; i++) {
+        int cx = 60 + i * 70;
+        it.printf(cx, 224, id(f_fc_day), INK, display::TextAlign::TOP_CENTER, "%s", WD3[id(fc_wd)[i]]);
+        if (id(fc_cond)[i] == "sunny")
+          it.filled_circle(cx, 252, 8, INK);
+        else
+          it.printf(cx, 242, id(f_icon), INK, display::TextAlign::TOP_CENTER, "%s", wicon(id(fc_cond)[i]));
+        if (!isnan(id(fc_high)[i])) {
+          it.printf(cx, 266, id(f_fc_hi), INK, display::TextAlign::TOP_CENTER, "%.0f°", id(fc_high)[i]);
+          if (!isnan(id(fc_low)[i]))
+            it.printf(cx, 284, id(f_fc_lo), INK, display::TextAlign::TOP_CENTER, "%.0f°", id(fc_low)[i]);
+        }
+      }
+
+      // ============ 左列: 今日日程卡（白底黑字 + 左侧色条，同 today-card）============
+      round_frame(10, 344, 382, 128, 10, 2, INK);
+      if (id(ev_count) == 0) {
+        it.filled_rectangle(16, 382, 4, 48, INK);
+        it.printf(26, 388, id(f_body), INK, display::TextAlign::TOP_LEFT, "No events scheduled");
+        it.printf(26, 414, id(f_body), INK, display::TextAlign::TOP_LEFT, "Do something nice");
+      } else {
+        it.filled_rectangle(16, 356, 4, 48, INK);
+        for (int i = 0; i < id(ev_count) && i < 4; i++)
+          it.printf(26, 354 + i * 26, id(f_body), INK, display::TextAlign::TOP_LEFT, "%s  %s",
+                    id(ev_time)[i].c_str(), trunc(id(ev_title)[i], 14).c_str());
+      }
+
+      // ============ 右列: 服务状态卡（实时取 HA 实体状态; HA 断连一律显示 --）============
+      round_frame(408, 50, 382, 422, 10, 2, INK);
+      bool ha_ok = id(api_connected).state;
+      esphome::text_sensor::TextSensor *STS[8] = {id(st1), id(st2), id(st3), id(st4),
+                                                  id(st5), id(st6), id(st7), id(st8)};
+      const char *LBL[8] = {"${status1_label}", "${status2_label}", "${status3_label}", "${status4_label}",
+                            "${status5_label}", "${status6_label}", "${status7_label}", "${status8_label}"};
+      for (int i = 0; i < 8; i++) {
+        int y = 76 + i * 50;
+        it.rectangle(430, y + 1, 14, 14, INK);
+        it.filled_circle(437, y + 8, 2, INK);
+        it.printf(454, y, id(f_body), INK, display::TextAlign::TOP_LEFT, "%s Status", LBL[i]);
+        std::string s = ha_ok ? STS[i]->state : "";
+        if (s == "up") it.filled_circle(744, y + 9, 4, INK);
+        else it.circle(744, y + 9, 4, INK);
+        it.printf(766, y + 2, id(f_bval), INK, display::TextAlign::TOP_RIGHT, "%s", st_txt(s));
+      }
