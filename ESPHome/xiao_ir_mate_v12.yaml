@@ -1,0 +1,504 @@
+# XIAO Smart IR Mate — v8 附加功能（强力/舒适/省电/室外机静音）
+# v9 附加功能互锁 + 常规模式切换自动清除
+# 原 v7 修正：byte16 bit1 是【强力运转】不是摆风，已删除该误判兜底
+# 摆风真实位置 = byte8 低 4 位（0x0F=上下摆风开），与 ESPHome 官方逻辑一致
+#（2026-11-09 21:30）
+# 背景：实测该原装遥控只发 19 字节状态帧（约 5 连发），不带经典大金的 8+8 前置块
+#       ⇒ ESPHome 内置 daikin / daikin_arc / daikin_brc 全部解不了
+# 方案：用 on_aeha 触发（AEHA 解码器能稳定匹配），在 lambda 里自己还原 19 字节帧
+#       位反转映射已验算通过（AEHA 每字节取反 = 大金帧字节，校验和全部通过）
+# 帧结构：11 DA 27 00 | 00 [5]=模式+电源 [6]=温度×2 [8]=风速 ... [15]=C5 [16] [18]=校验和
+
+esphome:
+  name: xiao-ir-mate
+  friendly_name: XIAO IR Mate
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    # 首次编译留空会自动生成 32 字节 base64 密钥，把你的粘回来
+    key: ""
+
+ota:
+  - platform: esphome
+    password: "改成你自己的 OTA 密码"
+
+wifi:
+  networks:
+    - ssid: "家里WiFi"
+      password: "你的WiFi密码"
+    - ssid: "家里WiFi-5G"
+      password: "你的WiFi密码"
+    - ssid: "备用WiFi"
+      password: "你的WiFi密码"
+  power_save_mode: none
+  output_power: 20dB
+  fast_connect: false
+  ap:
+    ssid: "XIAO IR Mate Fallback"
+    password: "自己设一个"
+
+captive_portal:
+
+remote_transmitter:
+  id: ir_tx
+  pin: GPIO3
+  carrier_duty_percent: 50%
+
+# ============================================================
+# 接收：idle 回到 10ms（3ms 会把整个爆发糊成一片并填满缓冲）
+# ============================================================
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: GPIO4
+    inverted: true
+  dump: all
+  tolerance: 25%
+  idle: 10ms
+  on_raw:
+    - logger.log:
+        format: "· RAW"
+        level: VERBOSE
+
+  # ==========================================================
+  # ★★ 自定义大金解析：AEHA 帧 -> 位反转还原 -> 19 字节大金帧
+  # ==========================================================
+  on_aeha:
+    - lambda: |-
+        static const uint8_t REV[16] = {0x0,0x8,0x4,0xC,0x2,0xA,0x6,0xE,
+                                        0x1,0x9,0x5,0xD,0x3,0xB,0x7,0xF};
+        auto rev8 = [](uint8_t b) -> uint8_t {
+          return (uint8_t)((REV[b & 0x0F] << 4) | REV[(b >> 4) & 0x0F]);
+        };
+
+        // 只认大金：AEHA address 0x885B == (0x11,0xDA) 的位反转
+        if (x.address != 0x885B) {
+          ESP_LOGD("dk_rx", "非大金 addr=0x%04X len=%d", x.address, (int) x.data.size());
+          return;
+        }
+        if (x.data.size() != 17) {
+          ESP_LOGW("dk_rx", "大金长度异常 len=%d", (int) x.data.size());
+          return;
+        }
+
+        uint8_t f[19];
+        f[0] = rev8((uint8_t)(x.address >> 8));
+        f[1] = rev8((uint8_t)(x.address & 0xFF));
+        for (int i = 0; i < 17; i++)
+          f[2 + i] = rev8(x.data[i]);
+
+        if (f[0] != 0x11 || f[1] != 0xDA || f[2] != 0x27) {
+          ESP_LOGW("dk_rx", "帧头不符 %02X %02X %02X", f[0], f[1], f[2]);
+          return;
+        }
+
+        uint8_t ck = 0;
+        for (int i = 0; i < 18; i++)
+          ck += f[i];
+        if (ck != f[18]) {
+          ESP_LOGW("dk_rx", "校验和失败 calc=%02X got=%02X", ck, f[18]);
+          return;
+        }
+
+        bool power  = (f[5] & 0x01) != 0;
+        uint8_t mo  = f[5] & 0xF0;
+        float  temp = f[6] / 2.0f;
+
+        ESP_LOGI("dk_rx", "★ 大金帧OK power=%d mode=%02X temp=%.1fC fan=%02X swing=%02X f16=%02X f17=%02X",
+                 power, mo, temp, f[8], f[9], f[16], f[17]);
+
+        auto *ac = id(da_jin_kong_diao);
+        if (!power) {
+          ac->mode = climate::CLIMATE_MODE_OFF;
+        } else {
+          switch (mo) {
+            case 0x30: ac->mode = climate::CLIMATE_MODE_COOL;      break;
+            case 0x40: ac->mode = climate::CLIMATE_MODE_HEAT;      break;
+            case 0x20: ac->mode = climate::CLIMATE_MODE_DRY;       break;
+            case 0x60: ac->mode = climate::CLIMATE_MODE_FAN_ONLY;  break;
+            default:   ac->mode = climate::CLIMATE_MODE_HEAT_COOL; break;
+          }
+          if (temp >= 18.0f && temp <= 32.0f)
+            ac->target_temperature = temp;
+
+          // ---- 风速：ESPHome 官方常量 ----
+          switch (f[8] & 0xF0) {
+            case 0xA0: ac->fan_mode = climate::CLIMATE_FAN_AUTO;   break;
+            case 0xB0: ac->fan_mode = climate::CLIMATE_FAN_QUIET;  break;
+            case 0x30:
+            case 0x40: ac->fan_mode = climate::CLIMATE_FAN_LOW;    break;
+            case 0x50: ac->fan_mode = climate::CLIMATE_FAN_MEDIUM; break;
+            case 0x60:
+            case 0x70: ac->fan_mode = climate::CLIMATE_FAN_HIGH;   break;
+            default: break;
+          }
+
+          // ---- 摆风：先按官方位（f8/f9 低半字节），再兜底 f16 bit1 ----
+          if ((f[8] & 0x0F) && (f[9] & 0x0F)) {
+            ac->swing_mode = climate::CLIMATE_SWING_BOTH;
+          } else if (f[8] & 0x0F) {
+            ac->swing_mode = climate::CLIMATE_SWING_VERTICAL;
+          } else if (f[9] & 0x0F) {
+            ac->swing_mode = climate::CLIMATE_SWING_HORIZONTAL;
+          } else {
+            ac->swing_mode = climate::CLIMATE_SWING_OFF;
+          }
+        }
+        ac->publish_state();
+
+# ============================================================
+# 发射：仍用内置 daikin 平台（空调认，已验证）
+# ============================================================
+climate:
+  - platform: daikin
+    id: da_jin_kong_diao
+    name: "大金空调"
+    transmitter_id: ir_tx
+    receiver_id: ir_rx
+    supports_heat: true
+    supports_cool: true
+    visual:
+      min_temperature: 18 °C
+      max_temperature: 32 °C
+      temperature_step: 1 °C
+
+# ============================================================
+# ★ 附加功能（强力 / 舒适气流 / 省电 / 室外机静音）
+#   原理：自己拼 19 字节大金状态帧，用 AEHA 编码发射
+#   位定义（ARC480A5 实测）：byte16 bit1=强力 bit2=舒适 bit5=室外机静音
+#                            byte13 bit5=省电   byte10=0x3C 静音等级
+# ============================================================
+globals:
+  - id: dk_pwf
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_cmf
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_eco
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_slp
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_mold
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_timer_end
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: dk_blk
+    type: std::vector<uint8_t>
+    restore_value: false
+  - id: dk_blocked
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: dk_last_mode
+    type: int
+    restore_value: false
+    initial_value: '-1'
+
+
+script:
+  - id: dk_send
+    mode: queued
+    then:
+      - lambda: |-
+          auto *ac = id(da_jin_kong_diao);
+          uint8_t f[19];
+          f[0]=0x11; f[1]=0xDA; f[2]=0x27; f[3]=0x00; f[4]=0x00;
+          bool on = ac->mode != climate::CLIMATE_MODE_OFF;
+          uint8_t mo = 0x00;
+          switch (ac->mode) {
+            case climate::CLIMATE_MODE_COOL:     mo = 0x30; break;
+            case climate::CLIMATE_MODE_HEAT:     mo = 0x40; break;
+            case climate::CLIMATE_MODE_DRY:      mo = 0x20; break;
+            case climate::CLIMATE_MODE_FAN_ONLY: mo = 0x60; break;
+            default:                             mo = 0x00; break;
+          }
+          if (!on) {
+            id(dk_pwf) = false;
+            id(dk_cmf) = false;
+            id(dk_eco) = false;
+            id(dk_slp) = false;
+            id(dk_mold) = false;
+            id(dk_blocked) = true;
+            ESP_LOGW("dk_tx", "空调关机中 —— 附加功能不发送（请先开机）");
+            return;
+          }
+          f[5] = mo | 0x01;
+          float t = ac->target_temperature;
+          if (std::isnan(t) || t < 18.0f || t > 32.0f) t = 26.0f;
+          f[6] = (uint8_t) (t * 2.0f);
+          f[7] = 0x00;
+          uint8_t fan = 0xA0;
+          if (ac->fan_mode.has_value()) {
+            switch (*ac->fan_mode) {
+              case climate::CLIMATE_FAN_QUIET:  fan = 0xB0; break;
+              case climate::CLIMATE_FAN_LOW:    fan = 0x30; break;
+              case climate::CLIMATE_FAN_MEDIUM: fan = 0x50; break;
+              case climate::CLIMATE_FAN_HIGH:   fan = 0x70; break;
+              default:                          fan = 0xA0; break;
+            }
+          }
+          bool sw = (ac->swing_mode == climate::CLIMATE_SWING_VERTICAL ||
+                     ac->swing_mode == climate::CLIMATE_SWING_BOTH);
+          f[8]  = fan | (sw ? 0x0F : 0x00);
+          f[9]  = 0x00;
+          f[10] = id(dk_slp) ? 0x3C : 0x00;   // 夜间睡眠 = 室外机静音位
+          f[11] = 0x00;
+          f[12] = 0x00;
+          f[13] = id(dk_eco) ? 0x20 : 0x00;
+          f[14] = 0x00;
+          f[15] = 0xC5;
+          f[16] = id(dk_mold) ? 0x00 : 0x80;   // 防霉运转 = bit7 清零
+          if (!on)          f[16] |= 0x40;
+          if (id(dk_pwf))   f[16] |= 0x02;
+          if (id(dk_cmf))   f[16] |= 0x04;
+          if (id(dk_slp)) f[16] |= 0x20;
+          f[17] = 0x00;
+          uint8_t ck = 0;
+          for (int i = 0; i < 18; i++) ck += f[i];
+          f[18] = ck;
+
+          static const uint8_t R[16] = {0x0,0x8,0x4,0xC,0x2,0xA,0x6,0xE,
+                                        0x1,0x9,0x5,0xD,0x3,0xB,0x7,0xF};
+          std::vector<uint8_t> d;
+          d.reserve(17);
+          for (int i = 2; i < 19; i++) {
+            uint8_t b = f[i];
+            d.push_back((uint8_t) ((R[b & 0x0F] << 4) | R[(b >> 4) & 0x0F]));
+          }
+          id(dk_blk) = d;
+          ESP_LOGI("dk_tx", "发送附加功能帧 b5=%02X b6=%02X b8=%02X b10=%02X b13=%02X b16=%02X",
+                   f[5], f[6], f[8], f[10], f[13], f[16]);
+      - if:
+          condition:
+            lambda: 'return !id(dk_blocked);'
+          then:
+            - remote_transmitter.transmit_aeha:
+                address: 0x885B
+                data: !lambda 'return id(dk_blk);'
+                repeat:
+                  times: 2
+                  wait_time: 25ms
+          else:
+            # turn_on 动作收尾时会把状态再写回 true，所以延迟 400ms 再回弹
+            - lambda: 'id(dk_blocked) = false;'
+            - delay: 400ms
+            - lambda: |-
+                id(sw_pwf).turn_off();
+                id(sw_cmf).turn_off();
+                id(sw_eco).turn_off();
+                id(sw_slp).turn_off();
+                id(sw_mold).turn_off();
+
+switch:
+  - platform: template
+    id: sw_pwf
+    name: "Powerful 强力运转"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: |-
+          id(sw_cmf).turn_off();
+          id(sw_eco).turn_off();
+          id(sw_slp).turn_off();
+      - globals.set: {id: dk_pwf, value: 'true'}
+      - script.execute: dk_send
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(dk_pwf);'
+          then:
+            - globals.set: {id: dk_pwf, value: 'false'}
+            - script.execute: dk_send
+  - platform: template
+    id: sw_cmf
+    name: "Comfort 舒适气流"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: |-
+          id(sw_pwf).turn_off();
+          id(sw_eco).turn_off();
+          id(sw_slp).turn_off();
+      - globals.set: {id: dk_cmf, value: 'true'}
+      - script.execute: dk_send
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(dk_cmf);'
+          then:
+            - globals.set: {id: dk_cmf, value: 'false'}
+            - script.execute: dk_send
+  - platform: template
+    id: sw_eco
+    name: "Econ 省电运转"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: |-
+          id(sw_pwf).turn_off();
+          id(sw_cmf).turn_off();
+          id(sw_slp).turn_off();
+      - globals.set: {id: dk_eco, value: 'true'}
+      - script.execute: dk_send
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(dk_eco);'
+          then:
+            - globals.set: {id: dk_eco, value: 'false'}
+            - script.execute: dk_send
+  - platform: template
+    id: sw_slp
+    name: "Sleep 夜间睡眠"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: |-
+          id(sw_pwf).turn_off();
+          id(sw_cmf).turn_off();
+          id(sw_eco).turn_off();
+      - globals.set: {id: dk_slp, value: 'true'}
+      - script.execute: dk_send
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(dk_slp);'
+          then:
+            - globals.set: {id: dk_slp, value: 'false'}
+            - script.execute: dk_send
+
+  - platform: template
+    id: sw_mold
+    name: "Mold 防霉运转"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - globals.set: {id: dk_mold, value: 'true'}
+      - script.execute: dk_send
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(dk_mold);'
+          then:
+            - globals.set: {id: dk_mold, value: 'false'}
+            - script.execute: dk_send
+
+# ============================================================
+# ★ 定时关机（真正在设备上跑，不依赖手机/网页是否打开）
+#   number: 设多少分钟 → 设备内部记 millis 截止点
+#   sensor: 剩余分钟（卡片倒数就播这个）
+#   interval: 到点用 daikin 平台自己发关机帧（这条链路已验证可用）
+# ============================================================
+number:
+  - platform: template
+    id: ac_timer_min
+    name: "Timer Minutes"
+    optimistic: true
+    min_value: 0
+    max_value: 1440
+    step: 1
+    restore_value: false
+    set_action:
+      - lambda: |-
+          if (x <= 0.0f) {
+            id(dk_timer_end) = 0;
+            id(ac_timer_remain).publish_state(NAN);
+            ESP_LOGI("dk_tx", "定时已取消");
+          } else {
+            id(dk_timer_end) = esphome::millis() + (uint32_t) (x * 60000.0f);
+            id(ac_timer_remain).publish_state(x);
+            ESP_LOGI("dk_tx", "定时关机：%.0f 分钟后", x);
+          }
+
+sensor:
+  - platform: template
+    id: ac_timer_remain
+    name: "Timer Remaining"
+    unit_of_measurement: min
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: |-
+      if (id(dk_timer_end) == 0) return NAN;
+      int32_t left = (int32_t) (id(dk_timer_end) - esphome::millis());
+      if (left <= 0) return 0.0f;
+      return (float) ((left + 59999) / 60000);
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO5
+      mode:
+        input: true
+        pullup: true
+    name: "触摸键"
+    filters:
+      - delayed_on: 30ms
+    on_press:
+      - logger.log: "触摸键按下"
+
+status_led:
+  pin:
+    number: GPIO7
+    inverted: false
+
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 1100ms
+    window: 150ms
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+# 常规模式（制冷/制热/除湿/送风/自动/关机）一变化 ⇒ 附加功能自动取消（只改状态，不重发红外）
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto *ac = id(da_jin_kong_diao);
+          int m = (int) ac->mode;
+          if (id(dk_last_mode) != m) {
+            id(dk_last_mode) = m;
+            if (id(dk_pwf) || id(dk_cmf) || id(dk_eco) || id(dk_slp) || id(dk_mold)) {
+              id(sw_pwf).turn_off();
+              id(sw_cmf).turn_off();
+              id(sw_eco).turn_off();
+              id(sw_slp).turn_off();
+              id(sw_mold).turn_off();
+              ESP_LOGI("dk_tx", "常规模式切换 → 附加功能已全部取消");
+            }
+          }
+
+# 定时到点 → 自动关机（用 daikin 平台发关机帧，链路已验证）
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(dk_timer_end) == 0) return;
+          if ((int32_t) (id(dk_timer_end) - esphome::millis()) > 0) return;
+          id(dk_timer_end) = 0;
+          ESP_LOGI("dk_tx", "★ 定时到点 → 自动关机");
+          auto call = id(da_jin_kong_diao).make_call();
+          call.set_mode(climate::CLIMATE_MODE_OFF);
+          call.perform();
+          id(ac_timer_min).publish_state(0);
+          id(ac_timer_remain).publish_state(NAN);
