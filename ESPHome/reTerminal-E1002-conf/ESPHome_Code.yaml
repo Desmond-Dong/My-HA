@@ -52,6 +52,7 @@ api:
   encryption:
     key: !secret e1002__encryption_key
   on_client_connected:
+    - micro_wake_word.start:
     - script.execute: fetch_forecast
   actions:
     - action: play_song
@@ -182,6 +183,11 @@ globals:
     type: bool
     restore_value: no
     initial_value: 'true'
+  # 语音会话结束时刻(ms):用于唤醒词冷却,忽略会话刚结束时答复音频造成的误触发
+  - id: va_end_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
 
 script:
 
@@ -533,6 +539,44 @@ microphone:
     pdm: true
     i2s_din_pin: GPIO41
 
+voice_assistant:
+  microphone: onboard_mic
+  use_wake_word: false
+  on_listening:
+    - logger.log: "Listening..."
+  on_stt_end:
+    - logger.log: "Speech-to-text ended"
+  on_tts_start:
+    - logger.log: "TTS started"
+  on_end:
+    - logger.log: "Voice assistant ended"
+    - lambda: 'id(va_end_ms) = millis();'
+    - micro_wake_word.start:
+  on_error:
+    - logger.log:
+        format: "Voice assistant error: %s"
+        args: [ 'code.c_str()' ]
+
+micro_wake_word:
+  microphone: onboard_mic
+  models:
+    - model: okay_nabu
+  on_wake_word_detected:
+    - if:
+        condition:
+          # 会话刚结束时答复音频易被误判为唤醒词:静默忽略,不响铃不开会话,监听不中断
+          lambda: 'return id(va_end_ms) != 0 && millis() - id(va_end_ms) < 3000;'
+        then:
+          - logger.log: "Wake word ignored (reply cooldown)"
+        else:
+          - light.turn_on:
+              id: buzzer
+              brightness: 60%
+          - delay: 100ms
+          - light.turn_off: buzzer
+          - logger.log: "Wake word detected"
+          - voice_assistant.start:
+
 binary_sensor:
   - platform: status
     name: "API Connected"
@@ -545,13 +589,18 @@ binary_sensor:
     id: sd_card_detect
     name: "SD Card Detected"
     entity_category: diagnostic
-  - platform: gpio
+  - platform: gpio    # Key1 / Voice assistant
     pin:
       number: GPIO3
       mode: INPUT_PULLUP
       inverted: true
     id: key1
     name: "Key1"
+    on_press:
+      - micro_wake_word.stop:
+      - voice_assistant.start:
+    on_release:
+      - voice_assistant.stop:
   - platform: gpio
     pin:
       number: GPIO4
