@@ -1,0 +1,319 @@
+<style>
+.daikin-wrap{--ac-color:#38bdf8;background:#0b1220;border-radius:16px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;}
+.daikin-hero{position:relative;padding:14px 13px 46px;background:radial-gradient(130% 95% at 50% 0%,rgba(56,189,248,.12),rgba(11,18,32,0) 70%);}
+.daikin-unit{position:relative;height:106px;border-radius:16px 16px 8px 8px;background:linear-gradient(178deg,#ffffff 0%,#f7fbfe 26%,#e9f0f8 58%,#d6e0ec 100%);box-shadow:0 16px 34px rgba(0,0,0,.6),inset 0 -1px 3px rgba(120,140,165,.45);transition:box-shadow .45s ease,filter .45s ease;}
+.daikin-unit::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 0 8px 8px;background:linear-gradient(180deg,rgba(120,140,162,0),rgba(96,116,140,.5));}
+.daikin-unit::before{content:"";position:absolute;left:2px;right:2px;top:1px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.98),transparent);border-radius:15px;}
+.daikin-unit[data-on="1"]{box-shadow:0 16px 36px rgba(0,0,0,.6),0 0 34px -10px var(--ac-color),inset 0 -1px 3px rgba(120,140,165,.45);}
+.daikin-unit[data-on="0"]{filter:brightness(.87) saturate(.42);}
+.daikin-intake{position:absolute;left:1px;right:1px;top:1px;height:11px;border-radius:15px 15px 0 0;background:repeating-linear-gradient(90deg,rgba(138,160,183,.66) 0 1px,rgba(255,255,255,0) 1px 3.4px);}
+.daikin-screen{position:absolute;left:15px;top:27px;display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;background:linear-gradient(180deg,#0c1626,#04080e);box-shadow:inset 0 1px 4px rgba(0,0,0,.92),0 0 0 1px rgba(70,92,118,.38),0 1px 2px rgba(255,255,255,.95);transition:opacity .45s ease;}
+.daikin-unit[data-on="0"] .daikin-screen{opacity:.28;}
+.daikin-mode-icon{width:14px;height:14px;line-height:0;color:var(--ac-color);filter:drop-shadow(0 0 4px var(--ac-color));}
+.daikin-mode-icon svg{width:14px;height:14px;}
+.daikin-temp{font-size:20px;font-weight:600;line-height:1;letter-spacing:.3px;color:var(--ac-color);font-variant-numeric:tabular-nums;text-shadow:0 0 8px var(--ac-color);transition:color .4s,text-shadow .4s;font-family:ui-monospace,Menlo,monospace;}
+.daikin-deg{font-size:9.5px;color:var(--ac-color);opacity:.68;align-self:flex-start;margin-top:1px;margin-left:-2px;}
+.daikin-brand{position:absolute;right:15px;top:15px;font-size:10.5px;font-weight:700;letter-spacing:2.7px;color:rgba(118,140,164,.62);font-family:"Helvetica Neue",Arial,sans-serif;text-shadow:0 1px 0 rgba(255,255,255,.75);user-select:none;-webkit-user-select:none;}
+.daikin-trim{position:absolute;left:8px;right:8px;bottom:24px;height:1.5px;border-radius:1px;background:linear-gradient(90deg,rgba(178,194,210,0),rgba(200,216,232,.98),rgba(178,194,210,0));}
+.daikin-led{position:absolute;right:84px;top:19px;width:5px;height:5px;border-radius:50%;background:#c9d3df;box-shadow:inset 0 1px 2px rgba(0,0,0,.4);transition:background .35s,box-shadow .35s;}
+.daikin-unit[data-on="1"] .daikin-trim{position:absolute;left:8px;right:8px;bottom:24px;height:1.5px;border-radius:1px;background:linear-gradient(90deg,rgba(178,194,210,0),rgba(200,216,232,.98),rgba(178,194,210,0));}
+.daikin-led{background:var(--ac-color);box-shadow:0 0 9px var(--ac-color),0 0 2px var(--ac-color);}
+.daikin-vent{position:absolute;left:5px;right:5px;bottom:5px;height:18px;border-radius:3px;background:linear-gradient(180deg,#8b9db1,#657888 45%,#465465);box-shadow:inset 0 3px 6px rgba(0,0,0,.72),inset 0 -1px 2px rgba(255,255,255,.14),0 1px 1px rgba(255,255,255,.55);overflow:hidden;}
+.daikin-grille{position:absolute;left:3px;right:3px;top:2px;bottom:7px;border-radius:2px;background:repeating-linear-gradient(180deg,rgba(12,20,34,.9) 0 2.5px,rgba(190,210,230,.3) 2.5px 6px);}
+.daikin-flap{position:absolute;left:5px;right:5px;bottom:2px;height:5px;border-radius:2px;background:linear-gradient(180deg,#e8eff6,#aab9c9);box-shadow:0 2px 4px rgba(0,0,0,.3);transform:translateY(-7px) scaleY(.42);transform-origin:top center;transition:transform .5s cubic-bezier(.4,0,.2,1);}
+.daikin-unit[data-on="1"] .daikin-flap{transform:translateY(0) scaleY(1);}
+.daikin-air{position:absolute;left:0;right:0;top:112px;height:40px;pointer-events:none;overflow:hidden;transition:opacity .4s;}
+.daikin-unit[data-on="0"] ~ .daikin-air{opacity:0;}
+.daikin-air i{position:absolute;top:-30px;width:2.5px;height:30px;border-radius:1.5px;opacity:0;background-image:repeating-linear-gradient(180deg,var(--ac-color) 0 6px,transparent 6px 12px);}
+.daikin-unit[data-on="1"] ~ .daikin-air i{animation:daikin-blow 1.8s linear infinite;}
+.daikin-air i:nth-child(1){left:20%;transform:rotate(16deg);animation-delay:0s;}
+.daikin-air i:nth-child(2){left:39%;transform:rotate(6deg);animation-delay:.45s;}
+.daikin-air i:nth-child(3){left:59%;transform:rotate(-6deg);animation-delay:.9s;}
+.daikin-air i:nth-child(4){left:78%;transform:rotate(-16deg);animation-delay:1.35s;}
+@keyframes daikin-blow{0%{top:-30px;opacity:0;}18%{opacity:1;}82%{opacity:.82;}100%{top:26px;opacity:0;}}
+.daikin-temprow{display:flex;align-items:center;justify-content:center;gap:20px;padding:4px 13px 15px;}
+.daikin-round{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(148,163,184,.11);color:#cbd5e1;font-size:25px;font-weight:300;cursor:pointer;user-select:none;-webkit-user-select:none;transition:background .2s,transform .12s;border:none;padding:0;line-height:1;}
+.daikin-round:active{transform:scale(.9);background:rgba(148,163,184,.28);}
+.daikin-big{font-size:34px;font-weight:600;color:#f1f5f9;font-variant-numeric:tabular-nums;min-width:104px;text-align:center;letter-spacing:-1px;line-height:1;}
+.daikin-big small{font-size:15px;font-weight:400;color:#94a3b8;margin-left:2px;letter-spacing:0;}
+.daikin-row{display:flex;gap:7px;padding:0 11px 12px;}
+.daikin-mbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px 8px;border-radius:11px;background:rgba(148,163,184,.08);cursor:pointer;user-select:none;-webkit-user-select:none;transition:background .22s,transform .12s,border-color .22s,color .22s;border:1px solid transparent;color:#7c8ea3;}
+.daikin-mbtn:active{transform:scale(.95);}
+.daikin-mbtn svg{width:19px;height:19px;display:block;}
+.daikin-mbtn.is-on{background:rgba(56,189,248,.15);border-color:rgba(56,189,248,.5);color:#7dd3fc;}
+.daikin-mbtn span:last-child{font-size:10.5px;color:#94a3b8;letter-spacing:.2px;}
+.daikin-mbtn.is-on span:last-child{color:#7dd3fc;font-weight:600;}
+.daikin-label{font-size:10.5px;color:#5c6d80;padding:0 15px 6px;letter-spacing:.5px;}
+.daikin-pills{display:flex;gap:6px;padding:0 11px 11px;flex-wrap:wrap;}
+.daikin-pill{padding:6px 13px;border-radius:9px;font-size:12px;color:#8ea1b5;background:rgba(148,163,184,.08);cursor:pointer;user-select:none;-webkit-user-select:none;transition:background .2s,color .2s,border-color .2s;border:1px solid transparent;}
+.daikin-pill:active{transform:scale(.95);}
+.daikin-pill.is-on{background:rgba(56,189,248,.14);color:#7dd3fc;border-color:rgba(56,189,248,.42);font-weight:600;}
+.daikin-power{display:flex;align-items:center;justify-content:center;height:50px;margin:0 11px 14px;border-radius:13px;color:#7c8ea3;background:rgba(148,163,184,.08);cursor:pointer;user-select:none;-webkit-user-select:none;transition:background .25s,color .25s,border-color .25s,box-shadow .25s,transform .12s;border:1px solid transparent;}
+.daikin-power:active{transform:scale(.985);}
+.daikin-power svg{width:22px;height:22px;display:block;}
+.daikin-power.is-on{background:rgba(34,197,94,.12);color:#4ade80;border-color:rgba(34,197,94,.4);box-shadow:0 0 18px -8px rgba(34,197,94,.85);}
+.daikin-timer{display:flex;gap:6px;padding:0 11px 11px;align-items:center;}
+.daikin-timer input{flex:1;min-width:0;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.25);color:#e2e8f0;border-radius:9px;padding:7px 11px;font-size:13px;outline:none;font-family:inherit;-webkit-appearance:none;}
+.daikin-timer input::placeholder{color:#5c6d80;}
+.daikin-timer input::-webkit-outer-spin-button,.daikin-timer input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.daikin-timer .daikin-pill{display:flex;align-items:center;justify-content:center;white-space:nowrap;padding:7px 13px;}
+</style>
+<div class="daikin-wrap">
+  <div class="daikin-hero">
+    <div class="daikin-unit" data-on="0">
+      <div class="daikin-intake"></div>
+      <div class="daikin-screen">
+        <span class="daikin-mode-icon" id="ac-mode-icon"></span>
+        <span class="daikin-temp" id="ac-temp">--</span>
+        <span class="daikin-deg">&deg;C</span>
+      </div>
+      <div class="daikin-led"></div>
+      <div class="daikin-brand">DAIKIN</div>
+      <div class="daikin-trim"></div>
+      <div class="daikin-vent">
+        <div class="daikin-grille"></div>
+        <div class="daikin-flap"></div>
+      </div>
+    </div>
+    <div class="daikin-air"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="daikin-temprow">
+    <button class="daikin-round" data-cmd="temp-">&minus;</button>
+    <div class="daikin-big"><span id="ac-set">--</span><small>&deg;C</small></div>
+    <button class="daikin-round" data-cmd="temp+">+</button>
+  </div>
+  <div class="daikin-row" id="ac-modes"></div>
+  <div class="daikin-label">风速</div>
+  <div class="daikin-pills" id="ac-fans"></div>
+  <div class="daikin-label">摆风</div>
+  <div class="daikin-pills" id="ac-swings"></div>
+<div class="daikin-label">附加</div>
+<div class="daikin-pills" id="ac-extras"></div>
+<div class="daikin-label">定时</div>
+<div class="daikin-pills" id="ac-timer"></div>
+  <div class="daikin-power" id="ac-power" data-cmd="power"><span id="ac-power-ico"></span></div>
+</div>
+<script>
+(function(){
+var ENTITY='climate.xiao_ir_mate_da_jin_kong_diao';
+var SV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+var ICO={
+  cool:SV+'<path d="M12 3v18"/><path d="M4.2 7.5l15.6 9"/><path d="M19.8 7.5l-15.6 9"/><path d="M12 6.2L9.9 4.1M12 6.2l2.1-2.1M12 17.8l-2.1 2.1M12 17.8l2.1 2.1"/></svg>',
+  heat:SV+'<path d="M12 3.2c2.6 3.6 5.6 6.2 5.6 9.8A5.6 5.6 0 0 1 12 18.6a5.6 5.6 0 0 1-5.6-5.6c0-3.6 3-6.2 5.6-9.8z"/><path d="M12 18.6a2.7 2.7 0 0 1-2.7-2.7c0-1.5 1.4-2.5 2.7-4.6 1.3 2.1 2.7 3.1 2.7 4.6A2.7 2.7 0 0 1 12 18.6z"/></svg>',
+  dry:SV+'<path d="M12 3.4C15 6.9 18 9.4 18 13a6 6 0 0 1-12 0c0-3.6 3-6.1 6-9.6z"/><path d="M9.4 13.6c0 1.5 1.2 2.7 2.6 2.7"/></svg>',
+  fan_only:SV+'<path d="M3 8h9.5a3 3 0 1 0-3-3"/><path d="M3 12.5h13a3 3 0 1 1-3 3"/><path d="M3 17h7A2.5 2.5 0 1 1 7.5 19.5"/></svg>',
+  heat_cool:SV+'<path d="M20 12a8 8 0 0 1-13.6 5.7L4 15.4"/><path d="M4 12a8 8 0 0 1 13.6-5.7L20 8.6"/><path d="M20 4.4v4.2h-4.2"/><path d="M4 19.6v-4.2h4.2"/></svg>'
+};
+var POWER=SV+'<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>';
+var MODES=[['cool','制冷'],['heat','制热'],['dry','除湿'],['fan_only','送风'],['heat_cool','自动']];
+var FANS=[['auto','自动'],['quiet','静音'],['low','低'],['medium','中'],['high','高']];
+var SWINGS=[['off','关'],['vertical','上下']];
+var EXTRAS=[['pwf','强力'],['cmf','舒适'],['eco','省电'],['slp','睡眠'],['mld','防霉']];
+var EXT_ENT={pwf:'switch.xiao_ir_mate_powerful_qiang_li_yun_zhuan',cmf:'switch.xiao_ir_mate_comfort_shu_gua_qi_liu',eco:'switch.xiao_ir_mate_econ_sheng_dian_yun_zhuan',slp:'switch.xiao_ir_mate_sleep_ye_jian_shui_mian',mld:'switch.xiao_ir_mate_mold_fang_mei_yun_zhuan'};
+var COLOR={cool:'#38bdf8',heat:'#fb923c',dry:'#22d3ee',fan_only:'#4ade80',heat_cool:'#a78bfa',off:'#64748b'};
+
+function mk(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+
+var mrow=root.querySelector('#ac-modes');
+if(mrow&&mrow.childNodes.length===0){
+  for(var i=0;i<MODES.length;i++){
+    var b=mk('div','daikin-mbtn');
+    b.setAttribute('data-cmd','mode');
+    b.setAttribute('data-mode',MODES[i][0]);
+    var ic=mk('span');ic.innerHTML=ICO[MODES[i][0]]||'';
+    b.appendChild(ic);
+    b.appendChild(mk('span',null,MODES[i][1]));
+    mrow.appendChild(b);
+  }
+}
+var frow=root.querySelector('#ac-fans');
+if(frow&&frow.childNodes.length===0){
+  for(var j=0;j<FANS.length;j++){
+    var f=mk('div','daikin-pill',FANS[j][1]);
+    f.setAttribute('data-cmd','fan');
+    f.setAttribute('data-fan',FANS[j][0]);
+    frow.appendChild(f);
+  }
+}
+var srow=root.querySelector('#ac-swings');
+if(srow&&srow.childNodes.length===0){
+  for(var k=0;k<SWINGS.length;k++){
+    var sw=mk('div','daikin-pill',SWINGS[k][1]);
+    sw.setAttribute('data-cmd','swing');
+    sw.setAttribute('data-swing',SWINGS[k][0]);
+    srow.appendChild(sw);
+  }
+}
+var erow=root.querySelector('#ac-extras');
+if(erow&&erow.childNodes.length===0){
+  for(var q=0;q<EXTRAS.length;q++){
+    var ex=mk('div','daikin-pill',EXTRAS[q][1]);
+    ex.setAttribute('data-cmd','extra');
+    ex.setAttribute('data-ext',EXTRAS[q][0]);
+    erow.appendChild(ex);
+  }
+}
+var pico=root.querySelector('#ac-power-ico');
+if(pico&&!pico.innerHTML)pico.innerHTML=POWER;
+
+/* ===== 定时关机（倒计时跑在 ESP32 上，关掉手机也照常执行）===== */
+var TMIN='number.xiao_ir_mate_timer_minutes';
+var TREM='sensor.xiao_ir_mate_timer_remaining';
+var tbox=root.querySelector('#ac-timer');
+root.__acTimerMode='idle';
+root.__acLastTxt='';
+function tRemain(hh){
+  var h=hh||root.hass;if(!h||!h.states)return 0;
+  var st=h.states[TREM];if(!st)return 0;
+  var v=parseFloat(st.state);
+  if(!isFinite(v)||v<=0)return 0;
+  return v;
+}
+function tSetUI(mode,remMin){
+  if(!tbox)return;
+  root.__acTimerMode=(mode==='input')?'input':'idle';
+  tbox.className=(mode==='input')?'daikin-timer':'daikin-pills';
+  tbox.innerHTML='';
+  if(mode==='input'){
+    var inp=document.createElement('input');
+    inp.type='number';inp.id='ac-timer-input';inp.min='1';inp.max='1440';
+    inp.setAttribute('inputmode','numeric');
+    inp.placeholder='多少分钟后关机';
+    if(remMin)inp.value=String(remMin);
+    tbox.appendChild(inp);
+    var ok=mk('div','daikin-pill','确定');ok.setAttribute('data-cmd','timer-ok');tbox.appendChild(ok);
+    var cc=mk('div','daikin-pill','取消');cc.setAttribute('data-cmd','timer-cancel');tbox.appendChild(cc);
+    setTimeout(function(){try{inp.focus();inp.select();}catch(e){}},60);
+  }else if(mode==='active'){
+    var b=mk('div','daikin-pill is-on','定时 '+remMin+' 分');
+    b.setAttribute('data-cmd','timer');
+    tbox.appendChild(b);
+    var cx=mk('div','daikin-pill','取消定时');
+    cx.setAttribute('data-cmd','timer-cancel');
+    tbox.appendChild(cx);
+  }else{
+    var d=mk('div','daikin-pill','定时');
+    d.setAttribute('data-cmd','timer');
+    tbox.appendChild(d);
+  }
+}
+function tTick(hh){
+  if(root.__acTimerMode==='input')return;
+  var rem=tRemain(hh);
+  var ov=root.__acOv;
+  if(ov){
+    if(Date.now()>=ov.until){root.__acOv=null;}
+    else if(ov.v>0){
+      if(rem>0){root.__acOv=null;}                       /* 设备已确认 → 交给传感器 */
+      else{rem=Math.max(1,Math.ceil((ov.end-Date.now())/60000));}  /* 设备还没回报 → 本地先走 */
+    }else{
+      if(rem<=0){root.__acOv=null;}                      /* 设备已确认取消 */
+      else{rem=0;}                                       /* 还没回报 → 先按无定时显示 */
+    }
+  }
+  if(rem>0){
+    var m=Math.ceil(rem);
+    var txt='定时 '+m+' 分';
+    if(root.__acLastTxt!==txt){root.__acLastTxt=txt;tSetUI('active',m);}
+  }else if(root.__acLastTxt!=='定时'){root.__acLastTxt='定时';tSetUI('idle');}
+}
+tSetUI('idle');root.__acLastTxt='定时';tTick();
+
+
+function render(h){
+  if(!h||!h.states)return;
+  var s=h.states[ENTITY];
+  if(!s)return;
+  var a=s.attributes||{};
+  var mode=s.state;
+  var on=(mode!=='off');
+  var wrap=root.querySelector('.daikin-wrap');
+  if(wrap)wrap.style.setProperty('--ac-color',COLOR[mode]||COLOR.off);
+  var unit=root.querySelector('.daikin-unit');
+  if(unit)unit.setAttribute('data-on',on?'1':'0');
+  var temp=(a.temperature!=null)?a.temperature:null;
+  var tEl=root.querySelector('#ac-temp');
+  var tstep=(a.target_temp_step!=null)?a.target_temp_step:0.5;var fmtT=function(v){return (tstep>=1)?String(Math.round(v)):v.toFixed(1);};
+  if(tEl)tEl.textContent=(on&&temp!=null)?fmtT(temp):'--';
+  var setEl=root.querySelector('#ac-set');
+  if(setEl)setEl.textContent=(temp!=null)?fmtT(temp):'--';
+  var mi=root.querySelector('#ac-mode-icon');
+  if(mi)mi.innerHTML=on?(ICO[mode]||''):'';
+  var ms=root.querySelectorAll('[data-mode]');
+  for(var x=0;x<ms.length;x++){if(ms[x].getAttribute('data-mode')===mode)ms[x].classList.add('is-on');else ms[x].classList.remove('is-on');}
+  var fs=root.querySelectorAll('[data-fan]');
+  for(var y=0;y<fs.length;y++){if(fs[y].getAttribute('data-fan')===a.fan_mode)fs[y].classList.add('is-on');else fs[y].classList.remove('is-on');}
+  var ss=root.querySelectorAll('[data-swing]');
+  for(var z=0;z<ss.length;z++){if(ss[z].getAttribute('data-swing')===a.swing_mode)ss[z].classList.add('is-on');else ss[z].classList.remove('is-on');}
+  var xs=root.querySelectorAll('[data-ext]');
+  for(var w=0;w<xs.length;w++){
+    var ek=xs[w].getAttribute('data-ext');
+    var st=h.states[EXT_ENT[ek]];
+    if(st&&st.state==='on')xs[w].classList.add('is-on');else xs[w].classList.remove('is-on');
+  }
+  var pw=root.querySelector('#ac-power');
+  if(pw){if(on)pw.classList.add('is-on');else pw.classList.remove('is-on');}
+  try{tTick(h);}catch(e){}
+}
+
+if(!root.__acBound){
+  root.__acBound=1;
+  root.addEventListener('click',function(ev){
+    var t=ev.target,n=null;
+    while(t&&t!==root){if(t.getAttribute&&t.getAttribute('data-cmd')){n=t;break;}t=t.parentNode;}
+    if(!n)return;
+    var h=root.hass;if(!h)return;
+    var s=h.states[ENTITY];if(!s)return;
+    var a=s.attributes||{};
+    var c=n.getAttribute('data-cmd');
+    var p=null;
+    if(c==='mode'){
+      p=h.callService('climate','set_hvac_mode',{entity_id:ENTITY,hvac_mode:n.getAttribute('data-mode')});
+    }else if(c==='fan'){
+      p=h.callService('climate','set_fan_mode',{entity_id:ENTITY,fan_mode:n.getAttribute('data-fan')});
+    }else if(c==='swing'){
+      p=h.callService('climate','set_swing_mode',{entity_id:ENTITY,swing_mode:n.getAttribute('data-swing')});
+    }else if(c==='extra'){
+      var ek=n.getAttribute('data-ext');
+      var ent=EXT_ENT[ek];
+      var cur=h.states[ent];
+      var isOn=(cur&&cur.state==='on');
+      p=h.callService('switch',isOn?'turn_off':'turn_on',{entity_id:ent});
+    }else if(c==='timer'){
+      var trm=tRemain();
+      tSetUI('input',trm>0?Math.ceil(trm):0);
+    }else if(c==='timer-ok'){
+      var ti=root.querySelector('#ac-timer-input');
+      var tv=ti?parseInt(ti.value,10):0;
+      if(!tv||tv<1||tv>1440){if(ti){ti.style.borderColor='#ef4444';try{ti.focus();}catch(e){}}}
+      else{
+        root.__acOv={v:tv,end:Date.now()+tv*60000,until:Date.now()+12000};
+        p=h.callService('number','set_value',{entity_id:TMIN,value:tv});
+        root.__acLastTxt='定时 '+tv+' 分';tSetUI('active',tv);
+      }
+    }else if(c==='timer-cancel'){
+      root.__acOv={v:0,end:0,until:Date.now()+12000};
+      p=h.callService('number','set_value',{entity_id:TMIN,value:0});
+      root.__acLastTxt='定时';tSetUI('idle');
+    }else if(c==='power'){
+      p=h.callService('climate','set_hvac_mode',{entity_id:ENTITY,hvac_mode:(s.state==='off')?'cool':'off'});
+    }else if(c==='temp+'||c==='temp-'){
+      var step=a.target_temp_step||0.5;
+      var cur=(a.temperature!=null)?a.temperature:24;
+      var nt=(c==='temp+')?cur+step:cur-step;
+      var mn=(a.min_temp!=null)?a.min_temp:16;
+      var mx=(a.max_temp!=null)?a.max_temp:30;
+      if(nt<mn)nt=mn;
+      if(nt>mx)nt=mx;
+      nt=Math.round(nt*10)/10;
+      p=h.callService('climate','set_temperature',{entity_id:ENTITY,temperature:nt});
+    }
+    if(p&&p.catch)p.catch(function(){});
+  });
+}
+
+root._onHassUpdate=render;
+if(root.hass)render(root.hass);
+setInterval(function(){if(root.hass)render(root.hass);},1200);
+})();
+</script>
