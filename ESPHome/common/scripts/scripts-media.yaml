@@ -313,6 +313,15 @@ script:
                   lv_obj_add_flag(id(album_art_transition_widget), LV_OBJ_FLAG_HIDDEN);
                 }
 
+  # Hides the pairing overlay (pages/sendspin.yaml) after a short beat, so a success or
+  # failure message stays readable. mode: restart — on the failure path the hub fires
+  # on_pairing_failed and on_close_pairing_window back to back, and the last execute wins.
+  - id: pairing_overlay_hide
+    mode: restart
+    then:
+      - delay: 3s
+      - lvgl.widget.hide: pairing_overlay
+
   - id: mp_idle_debounce
     mode: restart
     then:

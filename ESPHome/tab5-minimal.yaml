@@ -27,12 +27,14 @@ external_components:
   - source:
       type: local
       path: components
-    components: [st7121, st7123, sendspin, generic_image, m5_tab5_camera, rs485_bridge, lyrics_fetcher, pi4ioe5v6408]
+    # sendspin + generic_image: dropped — the built-in sendspin (2026.11.0) covers both.
+    components: [st7121, st7123, m5_tab5_camera, rs485_bridge, lyrics_fetcher, pi4ioe5v6408]
 
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  min_version: 2026.6.0
+  # Built-in sendspin needs 2026.11.0 core APIs (runtime_image, apply actions).
+  min_version: 2026.11.0
   # Cap parallel compiler processes: the Linux remote builder OOM-kills cc1plus
   # ("Killed signal terminated program cc1plus" in esp-tflite-micro) when ninja
   # runs with all cores. Drop to 1 if the builder still runs out of RAM.
@@ -76,6 +78,10 @@ esp32:
     sdkconfig_options:
       CONFIG_LWIP_TCP_WND_DEFAULT: "16384"
       CONFIG_SPI_FLASH_YIELD_DURING_ERASE: "y"
+      # Tab5 板载的物理sensor是 SC2356, 但 esp_cam_sensor 没有独立的 SC2356
+      # 驱动: SC2356 复用 SC202CS 驱动(README 支持表写作 "SC202CS(SC2356)",
+      # M5Tab5-UserDemo 官方demo同样以 CONFIG_CAMERA_SC202CS=y 驱动这颗sensor),
+      # 因而下述 camera 选项全部叫 SC202CS_* 是对的, 不是型号写错。
       CONFIG_CAMERA_SC202CS: "y"
       # (CONFIG_CAMERA_SC202CS_AUTO_DETECT does not exist in esp_cam_sensor
       # 2.x; only the MIPI-specific auto-detect below is real.)
@@ -127,7 +133,6 @@ packages:
 
 esp32_hosted:
   variant: esp32c6
-  active_high: true
   clk_pin: GPIO12
   cmd_pin: GPIO13
   d0_pin: GPIO11
@@ -414,6 +419,15 @@ select:
           else:
             - switch.turn_on: wifi_antenna_int_ext
 sensor:
+  # Track duration in milliseconds from the built-in sendspin metadata role
+  # (replaces the fork-only SendspinHub::get_track_duration_ms() used by lyrics).
+  - platform: sendspin
+    sendspin_id: sendspin_hub
+    type: track_duration
+    id: sendspin_track_duration
+    name: Sendspin Track Duration
+    internal: true
+
   - platform: debug
     free:
       name: "Free Heap"
@@ -835,9 +849,56 @@ audio_file:
   - id: wake_word_triggered_sound
     file: common/sounds/wake_word_triggered.flac
 
+# Built-in sendspin (2026.11.0, sendspin-cpp 0.9.3, Sendspin 1.0.0-rc1): Noise-encrypted
+# connections and key-based client identity. First flash will appear as a NEW player in
+# Music Assistant — remove the old entry and pair again with the code shown on screen.
 sendspin:
   id: sendspin_hub
   task_stack_in_psram: false
+  # Only paired servers may stream; pairing needs the 6-digit code displayed on the Tab5.
+  unpaired_access: false
+  manufacturer: M5Stack
+  model: Tab5
+  on_open_pairing_window:
+    # A server asked to pair: show the overlay and accept the window so the hub
+    # generates the dynamic code. on_display_pairing_code fills it in right after.
+    - script.stop: pairing_overlay_hide
+    - lvgl.page.show: sendspin_page
+    - lvgl.label.update:
+        id: pairing_status_label
+        text: ""
+    - lvgl.label.update:
+        id: pairing_code_label
+        text: "------"
+    - lvgl.widget.show: pairing_overlay
+    - sendspin.confirm_pairing_window:
+  on_display_pairing_code:
+    - lvgl.label.update:
+        id: pairing_code_label
+        text: !lambda return code;
+  on_clear_pairing_code:
+    - lvgl.label.update:
+        id: pairing_code_label
+        text: "------"
+  on_pairing_succeeded:
+    - lvgl.label.update:
+        id: pairing_status_label
+        text: "配对成功"
+    - script.execute: pairing_overlay_hide
+  on_pairing_failed:
+    # The failure path fires on_close_pairing_window right after this, so hiding goes
+    # through the restartable script: the message still shows for its full 3s.
+    - logger.log:
+        format: "Sendspin pairing with server %s failed: %s"
+        args: ["server_id.c_str()", "reason.c_str()"]
+    - lvgl.label.update:
+        id: pairing_status_label
+        text: "配对失败"
+    - script.execute: pairing_overlay_hide
+  on_close_pairing_window:
+    # Fires on window expiry and after a failed attempt; on success the library closes
+    # the window internally without this callback, so the success message is not cut.
+    - script.execute: pairing_overlay_hide
 
 
 media_source:

@@ -70,8 +70,13 @@ LYRICS_FETCHER_REQUEST_ACTION_SCHEMA = cv.Schema(
 )
 
 
+# The action only enqueues the URL; the HTTP fetch runs in the component's
+# FreeRTOS task, so trigger args must outlive play() (owning std::string).
 @automation.register_action(
-    "lyrics_fetcher.request", RequestAction, LYRICS_FETCHER_REQUEST_ACTION_SCHEMA
+    "lyrics_fetcher.request",
+    RequestAction,
+    LYRICS_FETCHER_REQUEST_ACTION_SCHEMA,
+    synchronous=False,
 )
 async def lyrics_fetcher_request_to_code(config, action_id, template_arg, args):
     parent = await cg.get_variable(config[CONF_ID])

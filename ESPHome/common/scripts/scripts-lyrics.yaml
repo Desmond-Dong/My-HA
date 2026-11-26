@@ -17,7 +17,11 @@ lyrics_fetcher:
           ESP_LOGW("lyrics", "fetch result was not a JSON array");
           return;
         }
-        uint32_t duration_ms = id(sendspin_hub).get_track_duration_ms();
+        // Track duration comes from the sendspin track_duration sensor (ms);
+        // state is NAN until the server publishes metadata for the first time.
+        float track_duration = id(sendspin_track_duration).state;
+        uint32_t duration_ms =
+            (isnan(track_duration) || track_duration < 0.0f) ? 0 : (uint32_t) track_duration;
         const char* best_synced = nullptr;
         float best_delta = 1e9f;
         for (JsonObject item : array) {

@@ -54,16 +54,19 @@ image:
     type: RGB565
     dither: NONE
 
-
-### sendspin album art
-
-generic_image:
+  ### sendspin album art (built-in sendspin image platform; replaces the generic_image fork).
+  # The current_image id keeps the name the old fork used, so all album-art scripts and
+  # LVGL widgets keep working unchanged. No transition_image: the custom cross-fade in
+  # scripts-media.yaml drives album_art_transition_widget itself, and without one the
+  # slot needs no sendspin.image.transition_finished handshake.
   - platform: sendspin
-    id: sendspin_album_art
-    format: jpeg
+    id: sendspin_album_art_slot
+    format: JPEG
     type: RGB565
     resize: ${imageheight}x${imageheight}
     source: ALBUM
+    current_image:
+      id: sendspin_album_art
     on_image_display:
       - script.stop: album_art_timeout_fallback
       - lambda: |-
@@ -73,6 +76,18 @@ generic_image:
             lambda: 'return !id(album_art_slide_active);'
           then:
             - script.execute: album_art_apply_decoded
+    on_image_clear:
+      - lambda: |-
+          id(sendspin_album_art_valid) = false;
+          if (!id(album_art_slide_active)) {
+            lv_obj_add_flag(id(album_art_transition_widget), LV_OBJ_FLAG_HIDDEN);
+          }
+      - lvgl.image.update:
+          id: album_art_widget
+          src: fallback_playing_image1
+      - lvgl.image.update:
+          id: controls_album_art_widget
+          src: fallback_playing_image1
     on_image_error:
       - lambda: |-
           id(sendspin_album_art_valid) = false;
@@ -85,4 +100,3 @@ generic_image:
       - lvgl.image.update:
           id: controls_album_art_widget
           src: fallback_playing_image1
-      

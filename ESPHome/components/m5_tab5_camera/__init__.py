@@ -69,9 +69,9 @@ async def to_code(config):
     cg.add(var.set_jpeg_quality(config[CONF_JPEG_QUALITY]))
     cg.add(var.set_framerate(config[CONF_FRAMERATE]))
 
-    # Version pins verified against the sources (esp_video 2.4.1 depends on
-    # esp_cam_sensor 2.4.* and esp_ipa 2.3.*; ^ keeps minor-bump resolution).
-    # esp_video pulls in esp_cam_sensor transitively.
+    # Version ranges; currently resolves to esp_video 2.6.0 + esp_cam_sensor
+    # 2.7.0 + esp_ipa 2.5.0 (full build verified 2026-11, including the custom
+    # IPA JSON below). esp_video pulls in esp_cam_sensor transitively.
     add_idf_component(name="espressif/esp_video", ref="^2.4.0")
     add_idf_component(name="espressif/esp_ipa", ref="^2.3.0")
 

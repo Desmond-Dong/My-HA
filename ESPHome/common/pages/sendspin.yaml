@@ -119,3 +119,47 @@ lvgl:
                   text: "+5"
                   text_color: 0xFFFFFF
                   text_font: font_temp_big
+
+        # Pairing overlay: shown while a Music Assistant server pairs with this device.
+        # Driven by the sendspin hub automations in tab5-minimal.yaml; the 6-digit code
+        # goes into pairing_code_label. clickable swallows taps while it is visible.
+        - obj:
+            id: pairing_overlay
+            align: CENTER
+            width: 1280
+            height: 720
+            bg_color: 0x000000
+            bg_opa: COVER
+            border_opa: TRANSP
+            radius: 0
+            scrollable: false
+            clickable: true
+            hidden: true
+            widgets:
+              - label:
+                  id: pairing_title_label
+                  align: TOP_MID
+                  y: 140
+                  text: "音乐助手配对"
+                  text_color: 0xFFFFFF
+                  text_font: font_cjk_28
+              - label:
+                  id: pairing_hint_label
+                  align: CENTER
+                  y: -170
+                  text: "在 Music Assistant 中输入配对码"
+                  text_color: 0x999999
+                  text_font: font_cjk_28
+              - label:
+                  id: pairing_code_label
+                  align: CENTER
+                  text: "------"
+                  text_color: 0x66CCFF
+                  text_font: montserrat_96
+              - label:
+                  id: pairing_status_label
+                  align: BOTTOM_MID
+                  y: -140
+                  text: ""
+                  text_color: 0xFFFFFF
+                  text_font: font_cjk_28
