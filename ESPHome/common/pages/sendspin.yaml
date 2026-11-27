@@ -1,77 +1,52 @@
-# Sendspin Page (Now Playing)
+# Sendspin Page (Now Playing / full-screen cover)
 lvgl:
   pages:
     - id: sendspin_page
-      bg_color: 0x000000
+      bg_color: 0x0B0E11
       widgets:
-        # Invisible overlay to catch taps and return to sidebar
-        - obj:
-            align: CENTER
-            width: 1280
-            height: 720
-            bg_opa: TRANSP
-            border_opa: TRANSP
-            clickable: true
-            on_click:
-              - lvgl.widget.show: sidebars
-              - script.execute: nav_rail_update
-              - lambda: |-
-                  // Return to the last selected page
-                  switch (id(page_num)) {
-                    case 0:
-                      lv_obj_send_event(id(dash_panel_btn), LV_EVENT_PRESSED, NULL);
-                      break;
-                    case 1:
-                      lv_obj_send_event(id(light_panel_btn), LV_EVENT_PRESSED, NULL);
-                      break;
-                    case 2:
-                      lv_obj_send_event(id(climate_panel_btn), LV_EVENT_PRESSED, NULL);
-                      break;
-                    default:
-                      break;
-                  }
         - image:
             id: album_art_widget
             align: CENTER
-            x: 96
-            y: 0
+            x: 0
+            y: -40
             src: fallback_playing_image1
             width: ${imagewidth}
             height: ${imageheight}
-            antialias: false
+            antialias: true
             clickable: false
 
         - image:
             id: album_art_transition_widget
             align: CENTER
-            x: 96
-            y: 0
+            x: 0
+            y: -40
             src: fallback_playing_image1
             width: ${imagewidth}
             height: ${imageheight}
-            antialias: false
+            antialias: true
             clickable: false
             hidden: true
 
         - obj:
             id: now_playing_bar
             align: BOTTOM_MID
-            y: -28
-            width: 300
-            height: 36
-            bg_color: 0x000000
-            bg_opa: 75%
-            border_opa: TRANSP
-            radius: 4
+            y: -126
+            width: 620
+            height: 40
+            bg_color: 0x10141A
+            bg_opa: 90%
+            border_color: 0x232A35
+            border_width: 1
+            radius: 20
             pad_all: 0
             scrollable: false
             widgets:
               - label:
                   id: now_playing_label
                   align: CENTER
-                  width: 284
+                  width: 590
                   text: ""
-                  text_color: 0xFFFFFF
+                  text_color: 0xF2F4F8
                   text_font: font_display
                   long_mode: SCROLL_CIRCULAR
                   text_align: CENTER
@@ -79,13 +54,14 @@ lvgl:
         - obj:
             id: lyrics_bar
             align: BOTTOM_MID
-            y: -78
+            y: -176
             width: 680
             height: 40
-            bg_color: 0x000000
-            bg_opa: 60%
-            border_opa: TRANSP
-            radius: 4
+            bg_color: 0x10141A
+            bg_opa: 90%
+            border_color: 0x232A35
+            border_width: 1
+            radius: 20
             pad_all: 0
             scrollable: false
             hidden: true
@@ -93,9 +69,9 @@ lvgl:
               - label:
                   id: lyrics_label
                   align: CENTER
-                  width: 660
+                  width: 656
                   text: ""
-                  text_color: 0xFFFFFF
+                  text_color: 0x8A93A3
                   text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   text_align: CENTER
@@ -105,9 +81,9 @@ lvgl:
             align: CENTER
             width: 126
             height: 92
-            bg_color: 0x000000
-            bg_opa: 75%
-            border_color: 0x66CCFF
+            bg_color: 0x10141A
+            bg_opa: 95%
+            border_color: 0xFFB454
             border_width: 2
             radius: 18
             scrollable: false
@@ -117,7 +93,7 @@ lvgl:
                   id: volume_feedback_label
                   align: CENTER
                   text: "+5"
-                  text_color: 0xFFFFFF
+                  text_color: 0xF2F4F8
                   text_font: font_temp_big
 
         # Pairing overlay: shown while a Music Assistant server pairs with this device.
@@ -128,7 +104,7 @@ lvgl:
             align: CENTER
             width: 1280
             height: 720
-            bg_color: 0x000000
+            bg_color: 0x0B0E11
             bg_opa: COVER
             border_opa: TRANSP
             radius: 0
@@ -141,25 +117,25 @@ lvgl:
                   align: TOP_MID
                   y: 140
                   text: "音乐助手配对"
-                  text_color: 0xFFFFFF
+                  text_color: 0xF2F4F8
                   text_font: font_cjk_28
               - label:
                   id: pairing_hint_label
                   align: CENTER
                   y: -170
                   text: "在 Music Assistant 中输入配对码"
-                  text_color: 0x999999
+                  text_color: 0x8A93A3
                   text_font: font_cjk_28
               - label:
                   id: pairing_code_label
                   align: CENTER
                   text: "------"
-                  text_color: 0x66CCFF
+                  text_color: 0xFFB454
                   text_font: montserrat_96
               - label:
                   id: pairing_status_label
-                  align: BOTTOM_MID
-                  y: -140
+                  align: CENTER
+                  y: 150
                   text: ""
-                  text_color: 0xFFFFFF
+                  text_color: 0xF2F4F8
                   text_font: font_cjk_28

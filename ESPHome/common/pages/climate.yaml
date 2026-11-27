@@ -1,119 +1,326 @@
-# Climate Page
+# Climate page: arc setpoint, mode + fan dropdowns, room temperature.
+#
+# Entity ID comes from the "目标空调实体" text entity (scripts-ha-sync.yaml).
+# set_ac_state / set_ac_fan_mode / set_ac_temp are guarded in scripts-climate.yaml.
 lvgl:
   pages:
     - id: climate_page
       scrollable: false
-      bg_color: 0xFFFFFF
+      bg_color: 0x0B0E11
       widgets:
+        # ---- left: setpoint ----
         - obj:
-            id: climate_content
-            styles: content_container
-            scrollable: false
-            layout:
-              type: grid
-              grid_rows: [fr(10), fr(40), fr(10), fr(40)]
-              grid_columns: [fr(1), fr(1)]
-              pad_row: 24
-              pad_column: 24
+            x: 40
+            y: 88
+            width: 760
+            height: 592
+            styles: card
+            pad_all: 0
             widgets:
-              - obj:
-                  styles: card_md
-                  clickable: true
-                  on_press:
-                    - lvgl.widget.show: ac_container
+              - label:
+                  id: ac_state_label
+                  x: 32
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0xFFB454
+                  text: "关"
 
-                  grid_cell_row_pos: 1
-                  grid_cell_column_pos: 0
-                  grid_cell_x_align: STRETCH
+              - arc:
+                  id: ac_arc
+                  align: TOP_MID
+                  y: 82
+                  width: 320
+                  height: 320
+                  arc_width: 24
+                  min_value: 180
+                  max_value: 320
+                  value: 240
+                  adjustable: true
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+                  arc_color: 0x222833
+                  indicator:
+                    arc_width: 24
+                    arc_color: 0xFFB454
+                  knob:
+                    bg_color: 0xF2F4F8
+                    outline_width: 2
+                    outline_color: 0xFFB454
+                    pad_all: 4
+                  on_release:
+                    - lambda: |-
+                        int mod = int(x) % 5;
+                        if (mod != 0) lv_arc_set_value(id(ac_arc), x - mod);
+                    - lvgl.label.update:
+                        id: ac_temp_label
+                        text:
+                          format: "%.1f °C"
+                          args: [ 'float(lv_arc_get_value(id(ac_arc))) / 10.0f' ]
+                    - lambda: |-
+                        lv_spinbox_set_value(id(temp_spin_box), lv_arc_get_value(id(ac_arc)));
+                    - lambda: id(set_ac_temp)->execute(float(lv_arc_get_value(id(ac_arc))) / 10.0f);
+
+              - label:
+                  id: ac_temp_label
+                  align: TOP_MID
+                  y: 204
+                  text_font: montserrat_48
+                  text_color: 0xF2F4F8
+                  text: "24.0 °C"
+
+              # Data sink mirrored from the arc; HA sync writes here too.
+              - spinbox:
+                  id: temp_spin_box
+                  align: TOP_MID
+                  y: 204
+                  width: 10
+                  height: 10
+                  hidden: true
+                  range_from: 180
+                  range_to: 320
+                  digits: 4
+                  decimal_places: 1
+                  rollover: false
+                  value: 240
+
+              - button:
+                  id: ac_temp_down
+                  align: LEFT_MID
+                  x: 64
+                  y: -20
+                  width: 64
+                  height: 64
+                  styles: ctrl_btn
+                  on_click:
+                    - lambda: |-
+                        int v = lv_arc_get_value(id(ac_arc)) - 5;
+                        if (v < 180) v = 180;
+                        lv_arc_set_value(id(ac_arc), v);
+                    - lvgl.label.update:
+                        id: ac_temp_label
+                        text:
+                          format: "%.1f °C"
+                          args: [ 'float(lv_arc_get_value(id(ac_arc))) / 10.0f' ]
+                    - lambda: |-
+                        lv_spinbox_set_value(id(temp_spin_box), lv_arc_get_value(id(ac_arc)));
+                    - lambda: id(set_ac_temp)->execute(float(lv_arc_get_value(id(ac_arc))) / 10.0f);
                   widgets:
                     - label:
-                        styles: card_md_icon_btn
-                        text_font: extra_icon_64
-                        text_color: 0xF5C23B
-                        text: "\U000F0D80"
-                    - obj:
-                        bg_opa: TRANSP
-                        border_opa: TRANSP
-                        x: 92
-                        y: 60
-                        pad_all: 0
-                        width: 300
-                        layout:
-                          type: FLEX
-                          flex_align_cross: CENTER
-                          pad_column: 8
-                        widgets:
-                          - label:
+                        align: CENTER
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+                        text: "-"
+
+              - button:
+                  id: ac_temp_up
+                  align: RIGHT_MID
+                  x: -64
+                  y: -20
+                  width: 64
+                  height: 64
+                  styles: ctrl_btn
+                  on_click:
+                    - lambda: |-
+                        int v = lv_arc_get_value(id(ac_arc)) + 5;
+                        if (v > 320) v = 320;
+                        lv_arc_set_value(id(ac_arc), v);
+                    - lvgl.label.update:
+                        id: ac_temp_label
+                        text:
+                          format: "%.1f °C"
+                          args: [ 'float(lv_arc_get_value(id(ac_arc))) / 10.0f' ]
+                    - lambda: |-
+                        lv_spinbox_set_value(id(temp_spin_box), lv_arc_get_value(id(ac_arc)));
+                    - lambda: id(set_ac_temp)->execute(float(lv_arc_get_value(id(ac_arc))) / 10.0f);
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+                        text: "+"
+
+              - dropdown:
+                  id: ac_mode_dd
+                  align: BOTTOM_MID
+                  y: -26
+                  width: 280
+                  height: 64
+                  radius: 20
+                  pad_top: 16
+                  pad_bottom: 16
+                  pad_left: 18
+                  text_font: font_cjk_28
+                  border_opa: TRANSP
+                  bg_color: 0x222833
+                  dir: TOP
+                  indicator:
+                    opa: TRANSP
+                  selected_index: 5
+                  options:
+                    - 制冷制热
+                    - 制热
+                    - 制冷
+                    - 除湿
+                    - 仅风扇
+                    - "关闭"
+                  dropdown_list:
+                    text_font: font_cjk_28
+                    text_align: CENTER
+                  on_change:
+                    - lambda: id(update_arc_color)->execute(x);
+                    - lvgl.label.update:
+                        id: ac_state_label
+                        text: !lambda |-
+                          char ac_mode_buf[16];
+                          lv_dropdown_get_selected_str(id(ac_mode_dd).obj, ac_mode_buf, sizeof(ac_mode_buf));
+                          return std::string(ac_mode_buf);
+                    - lambda: id(set_ac_state)->execute(x);
+
+        # ---- right: room temperature + fan ----
+        - obj:
+            x: 840
+            y: 88
+            width: 400
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 28
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "当前室温"
+              - label:
+                  id: ac_room_temp_label
+                  x: 32
+                  y: 66
+                  text_font: montserrat_96
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 196
+                  width: 336
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 212
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "风速"
+
+              - dropdown:
+                  id: ac_fan_dd
+                  x: 32
+                  y: 250
+                  width: 336
+                  height: 64
+                  radius: 20
+                  pad_top: 16
+                  pad_bottom: 16
+                  pad_left: 18
+                  text_font: font_cjk_28
+                  border_opa: TRANSP
+                  bg_color: 0x222833
+                  dir: TOP
+                  indicator:
+                    opa: TRANSP
+                  selected_index: 1
+                  options:
+                    - 高
+                    - 中
+                    - 低
+                    - 自动
+                  dropdown_list:
+                    text_font: font_cjk_28
+                    text_align: CENTER
+                  on_change:
+                    - lambda: id(set_ac_fan_mode)->execute(x);
+
+              # One-tap sleep preset: 26 °C + low fan, cool mode.
+              - button:
+                  x: 32
+                  y: 340
+                  width: 336
+                  height: 76
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_climate_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: climate.set_temperature
+                              data:
+                                entity_id: !lambda return id(target_climate_entity).state;
+                                temperature: "26.0"
+                          - homeassistant.action:
+                              action: climate.set_fan_mode
+                              data:
+                                entity_id: !lambda return id(target_climate_entity).state;
+                                fan_mode: "low"
+                  widgets:
+                    - label:
+                        align: LEFT_MID
+                        x: 24
+                        text_font: extra_icon
+                        text_color: 0x8A93A3
+                        text: "\U000F067C"
+                    - label:
+                        align: LEFT_MID
+                        x: 84
+                        text: "睡眠 26°C"
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 32
+                  y: 432
+                  width: 336
+                  height: 76
+                  radius: 22
+                  bg_color: 0x241A1A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x4A2A2A
+                  border_opa: COVER
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x3A2222
+                    bg_opa: COVER
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return id(ac_mode_dd) != nullptr;'
+                        then:
+                          - lambda: |-
+                              id(ac_sync_in_progress) = true;
+                              lv_dropdown_set_selected(id(ac_mode_dd).obj, 5);
+                              id(ac_sync_in_progress) = false;
+                          - script.execute:
+                              id: update_arc_color
+                              ac_mode_index: 5
+                          - lvgl.label.update:
                               id: ac_state_label
-                              text_font: font_cjk_28
-                              text: "关"   
-                    - obj:
-                        id: climate_control_bar
-                        styles: climate_control_bg
-                        scrollable: false
-                        widgets:
-                          - button:
-                              id: temp_spin_down
-                              styles: climate_control_btn
-                              align: LEFT_MID
-                              on_click:
-                                - lambda: |-
-                                    lv_spinbox_set_step(id(temp_spin_box), 5);
-                                - lvgl.spinbox.decrement: temp_spin_box
-                              widgets:
-                                - label:
-                                    align: LEFT_MID
-                                    text_font: montserrat_48
-                                    text: "-"
-                              
-                          - spinbox:
-                              id: temp_spin_box
-                              align: CENTER
-                              width: 128
-                              height: 52
-                              x: -40
-                              range_from: 18.0
-                              range_to: 32.0
-                              digits: 3
-                              decimal_places: 1
-                              rollover: false
-                              value: 180  # Scale down to 18.0
-                              text_align: CENTER
-                              text_font: montserrat_32
-                              bg_opa: TRANSP
-                              border_width: 0
-                              cursor:
-                                bg_opa: transp
-                              on_value:
-                                # use lvgl.arc.update will result a crash
-                                - lambda: |-
-                                    lv_arc_set_value(id(ac_arc), x * 10);
-                                - lvgl.label.update:
-                                    id: ac_temp_label
-                                    text:
-                                      format: "%.1f °C"
-                                      args: [ 'x' ]
-                                - lambda: id(set_ac_temp)->execute(x);
-                          - label:
-                              align: CENTER
-                              text_font: montserrat_32
-                              x: 20
-                              text: "°C"
-                          - button:
-                              id: temp_spin_up
-                              styles: climate_control_btn
-                              align: RIGHT_MID
-                              on_click:
-                                - lambda: |-
-                                    lv_spinbox_set_step(id(temp_spin_box), 5);
-                                - lvgl.spinbox.increment: temp_spin_box
-                              widgets:
-                                - label:
-                                    align: RIGHT_MID
-                                    text_font: montserrat_48
-                                    text: "+"
-        - label:
-            x: 220
-            y: 40
-            text_font: font_cjk_28
-            text: "空调"
+                              text: "关闭"
+                          - lambda: id(set_ac_state)->execute(5);
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "关闭空调"
+                        text_font: font_cjk_28
+                        text_color: 0xFF8A8A
+
+              - label:
+                  x: 32
+                  y: 528
+                  width: 336
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  long_mode: WRAP
+                  text: "改动立即同步到 Home Assistant"

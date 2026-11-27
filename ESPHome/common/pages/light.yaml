@@ -1,58 +1,84 @@
-# Light Page
+# Light page: on/off, live brightness, wide slider, brightness presets and colour
+# temperature presets.
+#
+# The entity ID comes from the "目标灯光实体" text entity (scripts-ha-sync.yaml);
+# every action is guarded so an empty binding never sends a bad HA command.
 lvgl:
   pages:
     - id: light_page
       scrollable: false
-      bg_color: 0xFFFFFF
+      bg_color: 0x0B0E11
       widgets:
+        # ---- left: state + slider + master on/off ----
         - obj:
-            id: light_content
-            styles: content_container
-            scrollable: false
-            layout:
-              type: grid
-              grid_rows: [fr(10), fr(30), fr(30), fr(30)]
-              grid_columns: [fr(1), fr(1)]
-              pad_row: 24
-              pad_column: 24
+            x: 40
+            y: 88
+            width: 760
+            height: 592
+            styles: card
+            pad_all: 0
             widgets:
+              # Tapping the header toggles the light.
               - obj:
                   id: light_click_area
-                  styles: card_sm
-                  grid_cell_row_pos: 1
-                  grid_cell_column_pos: 0
-                  grid_cell_x_align: STRETCH
+                  x: 0
+                  y: 0
+                  width: 760
+                  height: 150
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+                  pad_all: 0
                   clickable: true
                   on_click:
-                    - homeassistant.action:
-                        action: light.toggle
-                        data:
-                          entity_id: ${light_entity}
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.toggle
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
                   widgets:
                     - label:
-                        text_font: extra_icon
-                        text_color: 0x9E9E9E
-                        text: "\U000F18DE"
-                        align: LEFT_MID
-                        x: 20
-                        y: 0
                         id: light_icon_label
-
+                        x: 32
+                        y: 32
+                        text_font: extra_icon_64
+                        text_color: 0x8A93A3
+                        text: "\U000F18DE"
                     - label:
-                        text_font: font_cjk_28
-                        styles: card_sm_main_label
                         id: light_main_label
-                        text: ""
+                        x: 112
+                        y: 42
+                        width: 380
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                        text: "灯光"
+                    - label:
+                        id: light_bright_label
+                        x: 112
+                        y: 88
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text: "关"
 
-                    - switch:
-                        id: light_btn
-                        width: 90
-                        height: 48
-                        radius: 24
-                        bg_color: 0x606060
-                        align: RIGHT_MID
-                        x: -20
-                        on_value:
+              - switch:
+                  id: light_btn
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 44
+                  width: 90
+                  height: 48
+                  radius: 24
+                  bg_color: 0x222833
+                  on_value:
+                    - if:
+                        condition:
+                          lambda: 'return id(target_light_entity).state.empty();'
+                        then:
+                          - lambda: 'lv_obj_clear_state(id(light_btn), LV_STATE_CHECKED);'
+                        else:
                           - if:
                               condition:
                                 lambda: 'return x;'
@@ -60,14 +86,348 @@ lvgl:
                                 - homeassistant.action:
                                     action: light.turn_on
                                     data:
-                                      entity_id: ${light_entity}
+                                      entity_id: !lambda return id(target_light_entity).state;
                               else:
                                 - homeassistant.action:
                                     action: light.turn_off
                                     data:
-                                      entity_id: ${light_entity}
-        - label:
-            x: 220
-            y: 40
-            text_font: font_cjk_28
-            text: "灯光"
+                                      entity_id: !lambda return id(target_light_entity).state;
+
+              - label:
+                  id: light_page_percent
+                  x: 32
+                  y: 162
+                  text_font: montserrat_96
+                  text_color: 0xF2F4F8
+                  text: "0%"
+              - label:
+                  x: 330
+                  y: 240
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "当前亮度"
+
+              - slider:
+                  id: light_slider
+                  x: 32
+                  y: 356
+                  width: 696
+                  height: 20
+                  radius: 10
+                  min_value: 0
+                  max_value: 255
+                  bg_color: 0x222833
+                  bg_opa: COVER
+                  indicator:
+                    radius: 10
+                    bg_color: 0xFFB454
+                  knob:
+                    bg_color: 0xF2F4F8
+                    pad_all: -4
+                  on_release:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness: !lambda return int(x);
+                    - lvgl.label.update:
+                        id: light_bright_label
+                        text: !lambda |-
+                          int percent = int(x) * 100 / 255;
+                          return std::to_string(percent) + " %";
+                    - lvgl.label.update:
+                        id: light_page_percent
+                        text: !lambda |-
+                          int percent = int(x) * 100 / 255;
+                          return std::to_string(percent) + "%";
+
+              - label:
+                  x: 32
+                  y: 400
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "拖动圆点调整, 松手后发送到 Home Assistant"
+
+              - button:
+                  x: 32
+                  y: 458
+                  width: 336
+                  height: 96
+                  styles: ctrl_btn
+                  radius: 24
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness_pct: "100"
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "全亮"
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 392
+                  y: 458
+                  width: 336
+                  height: 96
+                  radius: 24
+                  bg_color: 0x241A1A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x4A2A2A
+                  border_opa: COVER
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x3A2222
+                    bg_opa: COVER
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_off
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "全关"
+                        text_font: font_cjk_28
+                        text_color: 0xFF8A8A
+
+        # ---- right: presets ----
+        - obj:
+            x: 840
+            y: 88
+            width: 400
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 24
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "亮度预设"
+
+              - button:
+                  x: 32
+                  y: 66
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness_pct: "25"
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "25%"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 206
+                  y: 66
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness_pct: "50"
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "50%"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 32
+                  y: 162
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness_pct: "75"
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "75%"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 206
+                  y: 162
+                  width: 162
+                  height: 84
+                  bg_color: 0xFFB454
+                  bg_opa: COVER
+                  border_opa: TRANSP
+                  radius: 22
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0xFFC978
+                    bg_opa: COVER
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                brightness_pct: "100"
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "100%"
+                        text_font: montserrat_48
+                        text_color: 0x10141A
+
+              - obj:
+                  x: 32
+                  y: 272
+                  width: 336
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 292
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "色温"
+
+              - button:
+                  x: 32
+                  y: 336
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                color_temp_kelvin: "2700"
+                  widgets:
+                    - label:
+                        align: LEFT_MID
+                        x: 24
+                        text: "暖光"
+                        text_font: font_cjk_28
+                        text_color: 0xFFD1A0
+                    - label:
+                        align: RIGHT_MID
+                        x: -24
+                        text: "2700K"
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+
+              - button:
+                  x: 32
+                  y: 420
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                color_temp_kelvin: "4000"
+                  widgets:
+                    - label:
+                        align: LEFT_MID
+                        x: 24
+                        text: "中性"
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                    - label:
+                        align: RIGHT_MID
+                        x: -24
+                        text: "4000K"
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+
+              - button:
+                  x: 32
+                  y: 504
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 22
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                                color_temp_kelvin: "6500"
+                  widgets:
+                    - label:
+                        align: LEFT_MID
+                        x: 24
+                        text: "冷白"
+                        text_font: font_cjk_28
+                        text_color: 0xC9E4FF
+                    - label:
+                        align: RIGHT_MID
+                        x: -24
+                        text: "6500K"
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3

@@ -11,48 +11,10 @@ image:
     type: RGB565
     dither: NONE
 
-  - platform: file
-    file: common/images/${imagemodel}/360x360/idle.png
-    id: va_waiting_image1
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
-
-  - platform: file
-    file: common/images/${imagemodel}/360x360/listening.png
-    id: va_listening_image1
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
-
-  - platform: file
-    file: common/images/${imagemodel}/360x360/thinking.png
-    id: va_thinking_image1
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
-
-  - platform: file
-    file: common/images/${imagemodel}/360x360/replying.png
-    id: va_replying_image1
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
-
-### other
-  - platform: file
-    file: common/images/error.png
-    id: va_error_image
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
-
-  - platform: file
-    file: common/images/timer_finished.png
-    id: va_timer_finished_image
-    resize: ${imageheight}x${imageheight}
-    type: RGB565
-    dither: NONE
+# The five voice-assistant state images (idle/listening/thinking/replying/error)
+# and timer_finished.png were removed: nothing in the config referenced them,
+# and each 360x360 RGB565 image cost ~259 KB of app flash (~1.5 MB total).
+# That was exactly the headroom the 44 px CJK title font needed.
 
   ### sendspin album art (built-in sendspin image platform; replaces the generic_image fork).
   # The current_image id keeps the name the old fork used, so all album-art scripts and
@@ -80,7 +42,7 @@ image:
       - lambda: |-
           id(sendspin_album_art_valid) = false;
           if (!id(album_art_slide_active)) {
-            lv_obj_add_flag(id(album_art_transition_widget), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(album_art_transition_widget), true);
           }
       - lvgl.image.update:
           id: album_art_widget
@@ -92,7 +54,7 @@ image:
       - lambda: |-
           id(sendspin_album_art_valid) = false;
           if (!id(album_art_slide_active)) {
-            lv_obj_add_flag(id(album_art_transition_widget), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(album_art_transition_widget), true);
           }
       - lvgl.image.update:
           id: album_art_widget

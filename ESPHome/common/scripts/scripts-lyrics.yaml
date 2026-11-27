@@ -45,7 +45,7 @@ lyrics_fetcher:
           id(lyrics_raw_lrc) = best_synced;
           id(lyrics_has_lyrics) = true;
           id(lyrics_current_index) = -1;
-          lv_obj_clear_flag(id(lyrics_bar), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(lyrics_bar), false);
           id(lyrics_loop)->execute();
           ESP_LOGI("lyrics", "lyrics found (%u bytes)", (unsigned) strnlen(best_synced, 8192));
         } else {
@@ -75,7 +75,7 @@ script:
                 id(lyrics_has_lyrics) = false;
                 id(lyrics_current_index) = -1;
                 id(lyrics_raw_lrc).clear();
-                lv_obj_add_flag(id(lyrics_bar), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(lyrics_bar), true);
                 lv_label_set_text(id(lyrics_label), "");
             - lyrics_fetcher.request:
                 id: lyrics_fetch
@@ -179,5 +179,5 @@ script:
           id(lyrics_raw_lrc).clear();
           id(lyrics_last_title).clear();
           id(lyrics_last_artist).clear();
-          lv_obj_add_flag(id(lyrics_bar), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(lyrics_bar), true);
           lv_label_set_text(id(lyrics_label), "");

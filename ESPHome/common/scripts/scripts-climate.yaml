@@ -51,20 +51,28 @@ script:
     parameters:
       ac_mode_idx: int
     then:
-      - homeassistant.action:
-          action: climate.set_hvac_mode
-          data:
-            entity_id: ${climate_entity}
-            hvac_mode: !lambda return id(hvac_state_table)[ac_mode_idx];
+      - if:
+          condition:
+            lambda: 'return !id(target_climate_entity).state.empty() && !id(ac_sync_in_progress);'
+          then:
+            - homeassistant.action:
+                action: climate.set_hvac_mode
+                data:
+                  entity_id: !lambda return id(target_climate_entity).state;
+                  hvac_mode: !lambda return id(hvac_state_table)[ac_mode_idx];
   - id: set_ac_fan_mode
     parameters:
       ac_fan_mode_idx: int
     then:
-      - homeassistant.action:
-          action: climate.set_fan_mode
-          data:
-            entity_id: ${climate_entity}
-            fan_mode: !lambda return id(fan_modes_table)[ac_fan_mode_idx];
+      - if:
+          condition:
+            lambda: 'return !id(target_climate_entity).state.empty();'
+          then:
+            - homeassistant.action:
+                action: climate.set_fan_mode
+                data:
+                  entity_id: !lambda return id(target_climate_entity).state;
+                  fan_mode: !lambda return id(fan_modes_table)[ac_fan_mode_idx];
   # This script was used on spinbox/arc widget
   # to set the temperature to climate entity
   # it doesn't turn on/off, use the dropdown instead
@@ -72,10 +80,13 @@ script:
     parameters:
       temp_value: float
     then:
-      - homeassistant.action:
-          action: climate.set_temperature
-          data:
-            entity_id: ${climate_entity}
-            temperature: !lambda return temp_value;
+      - if:
+          condition:
+            lambda: 'return !id(target_climate_entity).state.empty();'
+          then:
+            - homeassistant.action:
+                action: climate.set_temperature
+                data:
+                  entity_id: !lambda return id(target_climate_entity).state;
+                  temperature: !lambda return temp_value;
 
-# sendspin script

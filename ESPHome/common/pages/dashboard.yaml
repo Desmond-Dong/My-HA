@@ -1,76 +1,404 @@
-# Dashboard Page
+# Home page: clock + weather header, then an eight-tile launcher.
+#
+# Tiles: light / climate / media / environment / clock / timer / voice / system.
+# Settings live behind the gear in the app bar (navigation/lvgl-shell.yaml), so they
+# are reachable from everywhere. Every tile shows live data where it makes sense.
 lvgl:
   pages:
     - id: dashboard_page
       scrollable: false
-      bg_color: 0xFFFFFF
+      bg_color: 0x0B0E11
       widgets:
+        # ---- clock ----
         - obj:
-            id: dashboard_content
-            styles: content_container
-            scrollable: false
+            x: 40
+            y: 88
+            width: 740
+            height: 196
+            styles: card
+            pad_all: 0
             widgets:
               - label:
                   id: time_label
+                  x: 30
+                  y: 6
                   text_font: montserrat_96
-                  text: "00:00:00"
-                  align: CENTER
-                  y: -100
+                  text_color: 0xF2F4F8
+                  text: "--:--"
               - label:
                   id: date_label2
-                  text_font: montserrat_32
+                  x: 34
+                  y: 134
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
                   text: "1970-01-01 Thu"
-                  align: CENTER
-                  y: 30
-              - obj:
-                  width: 800
-                  height: 200
-                  bg_opa: TRANSP
-                  border_opa: TRANSP
-                  align: CENTER
-                  y: 200
-                  scrollable: false
-                  layout:
-                    type: GRID
-                    grid_columns: [FR(20), FR(30), FR(20), FR(30)]
-                    grid_rows: [FR(1), FR(1)]
-                    pad_row: 24
-                    pad_column: 24
-                  widgets:
-                    - label:
-                        id: temp_icon_label
-                        text_font: extra_icon
-                        text: "\U000F050F"
-                        grid_cell_column_pos: 0 
-                        grid_cell_row_pos: 0 
-                        grid_cell_x_align: CENTER
-                        grid_cell_y_align: CENTER
-                    - label:
-                        id: temp_label
-                        text_font: montserrat_32
-                        text: "-"
-                        grid_cell_column_pos: 1 
-                        grid_cell_row_pos: 0 
-                        grid_cell_x_align: START
-                        grid_cell_y_align: CENTER
-                    - label:
-                        id: humi_icon_label
-                        text_font: extra_icon
-                        text: "\U000F058E"
-                        grid_cell_column_pos: 2 
-                        grid_cell_row_pos: 0 
-                        grid_cell_x_align: CENTER
-                        grid_cell_y_align: CENTER
-                    - label:
-                        text_font: montserrat_32
-                        id: humi_label
-                        text: "-"
-                        grid_cell_column_pos: 3 
-                        grid_cell_row_pos: 0 
-                        grid_cell_x_align: START
-                        grid_cell_y_align: CENTER
-        - label:
-            x: 220
-            y: 40
-            text_font: font_cjk_28
-            text: "仪表盘"
+
+        # ---- weather (opens environment) ----
+        - obj:
+            x: 800
+            y: 88
+            width: 440
+            height: 196
+            styles: card_sm
+            pad_all: 0
+            clickable: true
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 4
+            widgets:
+              - label:
+                  id: weather_icon_label
+                  x: 24
+                  y: 24
+                  text_font: font_mdi_weather
+                  text_color: 0xFFB454
+                  text: "\U000F0599"
+              - label:
+                  id: weather_text_label
+                  x: 128
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+              - label:
+                  id: weather_temp_label
+                  x: 128
+                  y: 70
+                  text_font: montserrat_32
+                  text_color: 0x8A93A3
+                  text: "--"
+              - label:
+                  x: 26
+                  y: 140
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "室外"
+              - label:
+                  align: RIGHT_MID
+                  x: -22
+                  text_font: extra_icon
+                  text_color: 0x3A4250
+                  text: "\U000F0142"
+
+        # ---- tile 1: light ----
+        - button:
+            x: 40
+            y: 304
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 1
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0xFFB454
+                  text: "\U000F0335"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "灯光"
+              - label:
+                  id: home_light_value
+                  x: 84
+                  y: 62
+                  width: 118
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: "未绑定"
+              - label:
+                  align: RIGHT_MID
+                  x: -16
+                  text_font: extra_icon
+                  text_color: 0x3A4250
+                  text: "\U000F0142"
+
+        # ---- tile 2: climate ----
+        - button:
+            x: 347
+            y: 304
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 2
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0x4CC2FF
+                  text: "\U000F001B"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "空调"
+              - label:
+                  id: home_ac_value
+                  x: 84
+                  y: 62
+                  width: 118
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: "未绑定"
+              - label:
+                  align: RIGHT_MID
+                  x: -16
+                  text_font: extra_icon
+                  text_color: 0x3A4250
+                  text: "\U000F0142"
+
+        # ---- tile 3: media ----
+        - button:
+            x: 654
+            y: 304
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 3
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0xB78CFF
+                  text: "\U000F040C"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "媒体"
+              - label:
+                  id: np_title_label
+                  x: 24
+                  y: 70
+                  width: 231
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  long_mode: SCROLL_CIRCULAR
+                  text: "未在播放"
+              - label:
+                  id: np_artist_label
+                  x: 24
+                  y: 112
+                  width: 231
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: ""
+
+        # ---- tile 4: environment ----
+        - button:
+            x: 961
+            y: 304
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 4
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0x4CD6A0
+                  text: "\U000F050F"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "环境"
+              - label:
+                  id: home_temp_value
+                  x: 24
+                  y: 70
+                  width: 120
+                  text_font: montserrat_32
+                  text_color: 0xF2F4F8
+                  text: "--"
+              - label:
+                  id: home_humi_value
+                  x: 150
+                  y: 70
+                  width: 100
+                  text_font: montserrat_32
+                  text_color: 0x8A93A3
+                  text: "--"
+
+        # ---- tile 5: clock ----
+        - button:
+            x: 40
+            y: 502
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 5
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0x8A93A3
+                  text: "\U000F0150"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "时钟"
+              - label:
+                  id: clk_tile_value
+                  x: 24
+                  y: 76
+                  text_font: montserrat_48
+                  text_color: 0xF2F4F8
+                  text: "--:--"
+
+        # ---- tile 6: timer ----
+        - button:
+            x: 347
+            y: 502
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 6
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0xFFB454
+                  text: "\U000F051B"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "计时"
+              - label:
+                  id: timer_tile_value
+                  x: 24
+                  y: 76
+                  width: 231
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: "待机"
+
+        # ---- tile 7: voice ----
+        - button:
+            x: 654
+            y: 502
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 7
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0x4CC2FF
+                  text: "\U000F036C"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "语音"
+              - label:
+                  id: va_tile_value
+                  x: 24
+                  y: 76
+                  width: 231
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: "点按说话"
+
+        # ---- tile 8: system ----
+        - button:
+            x: 961
+            y: 502
+            width: 279
+            height: 176
+            styles: tile
+            pressed:
+              bg_color: 0x1E242E
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 8
+            widgets:
+              - label:
+                  x: 24
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0xFF8A8A
+                  text: "\U000F02FD"
+              - label:
+                  x: 84
+                  y: 18
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "系统"
+              - label:
+                  id: home_sys_value
+                  x: 24
+                  y: 76
+                  width: 231
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: SCROLL_CIRCULAR
+                  text: "设备信息"

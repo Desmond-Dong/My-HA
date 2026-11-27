@@ -1,5 +1,6 @@
 #ifdef USE_ESP32_VARIANT_ESP32P4
 
+#include <cstring>
 #include <utility>
 
 #include "esp_heap_caps.h"
@@ -7,24 +8,47 @@
 #include "st7121_display.h"
 
 namespace {
-static constexpr size_t RGB565_LINE_BUF_ALIGN = 64;
-static uint8_t *rgb565_line_swap_buf_{nullptr};
-static size_t rgb565_line_swap_cap_{0};
-static uint8_t *ensure_rgb565_line_buf(size_t line_bytes) {
-  if (rgb565_line_swap_cap_ >= line_bytes && rgb565_line_swap_buf_ != nullptr) return rgb565_line_swap_buf_;
-  if (rgb565_line_swap_buf_ != nullptr) {
-    heap_caps_free(rgb565_line_swap_buf_);
-    rgb565_line_swap_buf_ = nullptr;
-    rgb565_line_swap_cap_ = 0;
+static constexpr size_t SWAP_BUF_ALIGN = 64;
+// Bytes handed to esp_lcd_panel_draw_bitmap() per call.
+//
+// The panel is a MIPI-DSI video mode panel: the bridge streams the frame buffer
+// out of PSRAM continuously and only buffers a line or two, so a single long
+// DMA burst that hogs the PSRAM bus starves it. When that happens the bridge
+// keeps scanning out with no data and the panel goes solid blue for that period
+// (see the ESP-IDF comment in esp_lcd_panel_dpi.c: "when an underrun happens,
+// the LCD display may already becomes blue").
+//
+// The official M5Stack BSP hands esp_lvgl_port a 40-row buffer, i.e. 720 * 40 *
+// 2 = 57.6 KB per transfer on this panel. Stay in the same ballpark instead of
+// inventing a value: 48 KB is ~19 rows at 1280 px wide in RGB565, and the
+// conversion is already finished when we get here, so the transfers are pure
+// copies.
+static constexpr size_t PUSH_BAND_BYTES = 48 * 1024;
+
+static uint8_t *swap_buf_{nullptr};
+static size_t swap_buf_cap_{0};
+
+// Returns a scratch buffer of at least `bytes`, or nullptr if it cannot be
+// provided. The buffer is kept between calls and only ever grows. A failed
+// allocation leaves any existing (smaller) buffer in place.
+//
+// Internal RAM is preferred: the band is written by the CPU and read straight
+// back by the DMA, so keeping it in L2 avoids a PSRAM round trip per frame.
+static uint8_t *ensure_swap_buf(size_t bytes) {
+  if (bytes == 0) return nullptr;
+  if (swap_buf_ != nullptr && swap_buf_cap_ >= bytes) return swap_buf_;
+  uint8_t *buf = static_cast<uint8_t *>(heap_caps_aligned_alloc(SWAP_BUF_ALIGN, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  if (buf == nullptr) {
+    buf = static_cast<uint8_t *>(heap_caps_aligned_alloc(SWAP_BUF_ALIGN, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   }
-  rgb565_line_swap_buf_ = static_cast<uint8_t *>(heap_caps_aligned_alloc(RGB565_LINE_BUF_ALIGN, line_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  if (rgb565_line_swap_buf_ != nullptr) {
-    rgb565_line_swap_cap_ = line_bytes;
-    return rgb565_line_swap_buf_;
+  if (buf == nullptr) {
+    buf = static_cast<uint8_t *>(heap_caps_aligned_alloc(SWAP_BUF_ALIGN, bytes, MALLOC_CAP_8BIT));
   }
-  rgb565_line_swap_buf_ = static_cast<uint8_t *>(heap_caps_aligned_alloc(RGB565_LINE_BUF_ALIGN, line_bytes, MALLOC_CAP_8BIT));
-  if (rgb565_line_swap_buf_ != nullptr) rgb565_line_swap_cap_ = line_bytes;
-  return rgb565_line_swap_buf_;
+  if (buf == nullptr) return nullptr;
+  if (swap_buf_ != nullptr) heap_caps_free(swap_buf_);
+  swap_buf_ = buf;
+  swap_buf_cap_ = bytes;
+  return swap_buf_;
 }
 
 static bool notify_refresh_ready(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx) {
@@ -193,13 +217,17 @@ void ST7121Display::setup() {
 
   err = esp_lcd_panel_init(this->handle_);
   if (err != ESP_OK) return this->smark_failed(LOG_STR("esp_lcd_init failed"), err);
+  // MIPI-DPI panels do not implement invert/mirror (they return
+  // ESP_ERR_NOT_SUPPORTED by design; inversion is done by the panel's own init
+  // commands). Keep the calls for RGB panels but do not log them as warnings -
+  // they fire on every boot and are not actionable.
   err = esp_lcd_panel_invert_color(this->handle_, false);
   if (err != ESP_OK) {
-    ESP_LOGW(TAG, "esp_lcd_panel_invert_color unsupported/failed: %s", esp_err_to_name(err));
+    ESP_LOGD(TAG, "esp_lcd_panel_invert_color unsupported: %s", esp_err_to_name(err));
   }
   err = esp_lcd_panel_mirror(this->handle_, false, false);
   if (err != ESP_OK) {
-    ESP_LOGW(TAG, "esp_lcd_panel_mirror unsupported/failed: %s", esp_err_to_name(err));
+    ESP_LOGD(TAG, "esp_lcd_panel_mirror unsupported: %s", esp_err_to_name(err));
   }
 
   this->io_lock_ = xSemaphoreCreateBinary();
@@ -226,54 +254,125 @@ void ST7121Display::update() {
 
 void ST7121Display::draw_pixels_at(int x_start, int y_start, int w, int h, const uint8_t *ptr, display::ColorOrder order, display::ColorBitness bitness, bool big_endian, int x_offset, int y_offset, int x_pad) {
   if (w <= 0 || h <= 0) return;
-  if (bitness == this->color_depth_) {
-    this->write_to_display_(x_start, y_start, w, h, ptr, x_offset, y_offset, x_pad);
-    return;
-  }
   const size_t dst_bpp = this->get_bytes_per_pixel_();
-  const size_t line_bytes = static_cast<size_t>(w) * dst_bpp;
-  uint8_t *const line_buf = ensure_rgb565_line_buf(line_bytes);
-  if (line_buf == nullptr) return;
+  const size_t row_bytes = static_cast<size_t>(w) * dst_bpp;
   const size_t line_stride = static_cast<size_t>(x_offset + w + x_pad);
-  esp_err_t err = ESP_OK;
-  for (int y = 0; y != h; y++) {
-    size_t source_idx = static_cast<size_t>(y_offset + y) * line_stride + x_offset;
-    size_t source_idx_mod;
-    for (int x = 0; x != w; x++, source_idx++) {
-      uint32_t color_value;
-      switch (bitness) {
-        default:
-          color_value = ptr[source_idx];
-          break;
-        case display::COLOR_BITNESS_565:
-          source_idx_mod = source_idx * 2;
-          if (big_endian) {
-            color_value = (ptr[source_idx_mod] << 8) + ptr[source_idx_mod + 1];
-          } else {
-            color_value = ptr[source_idx_mod] + (ptr[source_idx_mod + 1] << 8);
-          }
-          break;
-        case display::COLOR_BITNESS_888:
-          source_idx_mod = source_idx * 3;
-          if (big_endian) {
-            color_value = (ptr[source_idx_mod + 0] << 16) + (ptr[source_idx_mod + 1] << 8) + ptr[source_idx_mod + 2];
-          } else {
-            color_value = ptr[source_idx_mod + 0] + (ptr[source_idx_mod + 1] << 8) + (ptr[source_idx_mod + 2] << 16);
-          }
-          break;
+
+  // Convert and push one short band at a time.
+  //
+  // Two reasons for a band instead of one big scratch buffer:
+  //  * The scratch stays small enough to live in internal RAM / L2 cache, so the
+  //    conversion pass adds no PSRAM traffic. A full screen scratch (1.8 MB at
+  //    16 bit) would also have to be read back from PSRAM by the DMA on top of
+  //    reading the source.
+  //  * Each DMA2D burst stays in the same size range as the official BSP's
+  //    40-row LVGL buffer (see PUSH_BAND_BYTES), which is short enough that the
+  //    panel's DSI stream never starves.
+  size_t band_rows = PUSH_BAND_BYTES / row_bytes;
+  if (band_rows < 1) band_rows = 1;
+  if (band_rows > static_cast<size_t>(h)) band_rows = static_cast<size_t>(h);
+  uint8_t *const dst = ensure_swap_buf(row_bytes * band_rows);
+  if (dst == nullptr) return;
+
+  // LVGL hands us RGB565 words in the byte order configured for this display
+  // (`byte_order` in the lvgl block, passed in as `big_endian`). The panel wants
+  // the same byte order - the official BSP hands LVGL's native little-endian
+  // RGB565 straight to the DSI (`BSP_LCD_BIGENDIAN 0`,
+  // `data_endian = LCD_RGB_DATA_ENDIAN_LITTLE`) - so no byte swap is needed
+  // here. What is left is the element order: `color_order: BGR` means the
+  // 16-bit word is B5/G6/R5 instead of R5/G6/B5, i.e. a field swap, not a byte
+  // swap.
+  const bool fast_565 = bitness == display::COLOR_BITNESS_565 &&
+                        this->color_depth_ == display::COLOR_BITNESS_565 &&
+                        order == display::COLOR_ORDER_RGB;
+  const bool swap_rb = this->color_mode_ == display::COLOR_ORDER_BGR;
+
+  // Reads one row of the source block and writes `dst_bpp` bytes per pixel.
+  auto convert_rows = [&](size_t first_row, int rows, uint8_t *out_base) {
+    if (fast_565) {
+      for (int y = 0; y != rows; y++) {
+        const size_t row_byte_offset =
+            ((static_cast<size_t>(y_offset + first_row + y) * line_stride) + x_offset) * 2;
+        const uint8_t *src = ptr + row_byte_offset;
+        uint8_t *out = out_base + static_cast<size_t>(y) * row_bytes;
+        for (int x = 0; x != w; x++) {
+          uint16_t value = big_endian ? static_cast<uint16_t>((src[x * 2 + 0] << 8) | src[x * 2 + 1])
+                                      : static_cast<uint16_t>((src[x * 2 + 1] << 8) | src[x * 2 + 0]);
+          if (swap_rb) value = swap_rgb565_rb_(value);
+          const uint8_t msb = static_cast<uint8_t>(value >> 8);
+          const uint8_t lsb = static_cast<uint8_t>(value & 0xFF);
+          out[x * 2 + 0] = big_endian ? msb : lsb;
+          out[x * 2 + 1] = big_endian ? lsb : msb;
+        }
       }
-      auto color = display::ColorUtil::to_color(color_value, order, bitness);
-      if (this->color_depth_ == display::COLOR_BITNESS_565) {
-        const uint16_t value = this->pack_color_565_(color.r, color.g, color.b);
-        line_buf[x * 2 + 0] = static_cast<uint8_t>(value >> 8);
-        line_buf[x * 2 + 1] = static_cast<uint8_t>(value & 0xFF);
-      } else {
-        this->pack_color_888_(color.r, color.g, color.b, &line_buf[x * 3]);
+      return;
+    }
+    for (int y = 0; y != rows; y++) {
+      size_t source_idx = static_cast<size_t>(y_offset + first_row + y) * line_stride + x_offset;
+      uint8_t *out = out_base + static_cast<size_t>(y) * row_bytes;
+      for (int x = 0; x != w; x++, source_idx++) {
+        uint32_t color_value;
+        switch (bitness) {
+          default:
+            color_value = ptr[source_idx];
+            break;
+          case display::COLOR_BITNESS_565: {
+            const size_t idx = source_idx * 2;
+            if (big_endian) {
+              color_value = (static_cast<uint32_t>(ptr[idx]) << 8) + ptr[idx + 1];
+            } else {
+              color_value = static_cast<uint32_t>(ptr[idx]) + (static_cast<uint32_t>(ptr[idx + 1]) << 8);
+            }
+            break;
+          }
+          case display::COLOR_BITNESS_888: {
+            const size_t idx = source_idx * 3;
+            if (big_endian) {
+              color_value =
+                  (static_cast<uint32_t>(ptr[idx]) << 16) + (static_cast<uint32_t>(ptr[idx + 1]) << 8) + ptr[idx + 2];
+            } else {
+              color_value = static_cast<uint32_t>(ptr[idx]) + (static_cast<uint32_t>(ptr[idx + 1]) << 8) +
+                            (static_cast<uint32_t>(ptr[idx + 2]) << 16);
+            }
+            break;
+          }
+        }
+        // The ColorOrder overload of to_color() is deprecated (packed colors are
+        // always RGB), so unpack as RGB and apply the order separately. In
+        // practice `order` is always COLOR_ORDER_RGB - Display uses that for
+        // every packed source - and the panel's element order is handled by
+        // pack_color_565_()/pack_color_888_() via `color_order:`, not here.
+        auto color = display::ColorUtil::to_color(color_value, bitness);
+        if (order != display::COLOR_ORDER_RGB)
+          color = display::apply_color_order(color, order);
+        if (this->color_depth_ == display::COLOR_BITNESS_565) {
+          const uint16_t value = this->pack_color_565_(color.r, color.g, color.b);
+          if (big_endian) {
+            out[x * 2 + 0] = static_cast<uint8_t>(value >> 8);
+            out[x * 2 + 1] = static_cast<uint8_t>(value & 0xFF);
+          } else {
+            out[x * 2 + 0] = static_cast<uint8_t>(value & 0xFF);
+            out[x * 2 + 1] = static_cast<uint8_t>(value >> 8);
+          }
+        } else {
+          this->pack_color_888_(color.r, color.g, color.b, &out[x * 3]);
+        }
       }
     }
-    err = esp_lcd_panel_draw_bitmap(this->handle_, x_start, y + y_start, x_start + w, y + y_start + 1, line_buf);
-    if (err != ESP_OK) break;
-    xSemaphoreTake(this->io_lock_, portMAX_DELAY);
+  };
+  auto push_rows = [&](int row_start, int rows, const uint8_t *src) -> esp_err_t {
+    esp_err_t e = esp_lcd_panel_draw_bitmap(this->handle_, x_start, y_start + row_start, x_start + w,
+                                            y_start + row_start + rows, src);
+    if (e == ESP_OK) xSemaphoreTake(this->io_lock_, portMAX_DELAY);
+    return e;
+  };
+
+  esp_err_t err = ESP_OK;
+  for (int band_start = 0; band_start < h && err == ESP_OK; band_start += static_cast<int>(band_rows)) {
+    int band_h = h - band_start;
+    if (static_cast<size_t>(band_h) > band_rows) band_h = static_cast<int>(band_rows);
+    convert_rows(static_cast<size_t>(band_start), band_h, dst);
+    err = push_rows(band_start, band_h, dst);
   }
   if (err != ESP_OK) ESP_LOGE(TAG, "lcd_panel_draw_bitmap failed: %s", esp_err_to_name(err));
 }
@@ -285,19 +384,18 @@ void ST7121Display::write_to_display_(int x_start, int y_start, int w, int h, co
   ptr += y_offset * stride + x_offset * bytes_per_pixel;
   const uint8_t *const region_ptr = ptr;
   if (this->color_depth_ == display::COLOR_BITNESS_565) {
+    // `buffer_` already holds the final 16-bit word of every pixel
+    // (pack_color_565_ applies the BGR swap itself) and the panel reads the
+    // words little-endian, so the bytes only need copying into the aligned,
+    // contiguous line buffer - no channel or byte reordering is left to do.
+    // This is the legacy update()/draw_pixel_at() path; LVGL goes through
+    // draw_pixels_at() instead.
     const size_t line_bytes = static_cast<size_t>(w) * 2;
-    uint8_t *const line_buf = ensure_rgb565_line_buf(line_bytes);
+    uint8_t *const line_buf = ensure_swap_buf(line_bytes);
     if (line_buf != nullptr) {
       for (int y = 0; y != h; y++) {
-        const uint8_t *src_row = region_ptr + y * stride;
-        for (int col = 0; col < w; col++) {
-          uint16_t value = static_cast<uint16_t>(src_row[col * 2 + 0] | (src_row[col * 2 + 1] << 8));
-          if (this->color_mode_ == display::COLOR_ORDER_BGR) {
-            value = swap_rgb565_rb_(value);
-          }
-          line_buf[col * 2 + 0] = static_cast<uint8_t>(value >> 8);
-          line_buf[col * 2 + 1] = static_cast<uint8_t>(value & 0xFF);
-        }
+        const uint8_t *src_row = region_ptr + static_cast<size_t>(y) * stride;
+        memcpy(line_buf, src_row, line_bytes);
         err = esp_lcd_panel_draw_bitmap(this->handle_, x_start, y + y_start, x_start + w, y + y_start + 1, line_buf);
         if (err != ESP_OK) break;
         xSemaphoreTake(this->io_lock_, portMAX_DELAY);
@@ -308,7 +406,7 @@ void ST7121Display::write_to_display_(int x_start, int y_start, int w, int h, co
   }
   if (this->color_depth_ == display::COLOR_BITNESS_888) {
     const size_t line_bytes = static_cast<size_t>(w) * 3;
-    uint8_t *const line_buf = ensure_rgb565_line_buf(line_bytes);
+    uint8_t *const line_buf = ensure_swap_buf(line_bytes);
     if (line_buf != nullptr) {
       for (int y = 0; y != h; y++) {
         const uint8_t *src_row = region_ptr + y * stride;

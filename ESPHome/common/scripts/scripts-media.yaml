@@ -42,9 +42,7 @@ script:
             lambda: 'return !id(touch_swipe_detected);'
           then:
             - media_player.toggle: sendspin_group_media_player
-            - script.execute:
-                id: set_ui_phase
-                phase: ${ui_phase_now_playing}
+            - script.execute: player_controls_keep_open
 
   - id: player_controls_swipe_previous
     then:
@@ -160,6 +158,21 @@ script:
                   - logger.log: "Muted: Volume set to 0"
             - script.execute: player_controls_keep_open
 
+  - id: open_now_playing
+    then:
+      - script.stop: player_controls_timeout
+      - lambda: 'id(ui_phase) = ${ui_phase_now_playing};'
+      - lvgl.page.show: sendspin_page
+      - lambda: |-
+          if (id(app_bar) != nullptr) {
+            lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x0B0E11), 0);
+            lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_70, 0);
+            lv_obj_set_hidden(id(app_bar), false);
+          }
+          if (id(app_title_label) != nullptr) lv_label_set_text(id(app_title_label), "正在播放");
+          if (id(app_back_btn) != nullptr)
+            lv_obj_set_hidden(id(app_back_btn), false);
+
   - id: player_controls_slide_to_now_playing
     mode: restart
     parameters:
@@ -168,6 +181,14 @@ script:
       - script.stop: player_controls_timeout
       - lambda: |-
           id(ui_phase) = ${ui_phase_now_playing};
+          if (id(app_bar) != nullptr) {
+            lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x0B0E11), 0);
+            lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_70, 0);
+            lv_obj_set_hidden(id(app_bar), false);
+          }
+          if (id(app_title_label) != nullptr) lv_label_set_text(id(app_title_label), "正在播放");
+          if (id(app_back_btn) != nullptr)
+            lv_obj_set_hidden(id(app_back_btn), false);
       - lvgl.page.show: sendspin_page
       - script.execute:
           id: album_art_slide
@@ -191,7 +212,7 @@ script:
           lv_obj_set_x(incoming_art, -direction * ${screenwidth});
           lv_obj_set_style_img_opa(current_art, LV_OPA_COVER, 0);
           lv_obj_set_style_img_opa(incoming_art, LV_OPA_COVER, 0);
-          lv_obj_clear_flag(incoming_art, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(incoming_art, false);
 
           lv_anim_t current_slide;
           lv_anim_init(&current_slide);
@@ -219,7 +240,7 @@ script:
           lv_img_set_src(current_art, id(fallback_playing_image1));
           lv_obj_set_x(current_art, 0);
           lv_obj_set_style_img_opa(current_art, LV_OPA_COVER, 0);
-          lv_obj_add_flag(incoming_art, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(incoming_art, true);
           lv_obj_set_x(incoming_art, 0);
           id(album_art_slide_active) = false;
       - if:
@@ -237,15 +258,13 @@ script:
           lv_obj_t *transition_art = id(album_art_transition_widget);
           lv_obj_t *controls_art = id(controls_album_art_widget);
           lv_img_set_src(controls_art, id(sendspin_album_art));
-          lv_img_set_zoom(controls_art, LV_ZOOM_NONE);
 
           if (id(ui_phase) == ${ui_phase_now_playing}) {
             lv_anim_del(transition_art, nullptr);
             lv_img_set_src(transition_art, id(sendspin_album_art));
-            lv_img_set_zoom(transition_art, LV_ZOOM_NONE);
             lv_obj_set_x(transition_art, 0);
             lv_obj_set_style_img_opa(transition_art, LV_OPA_TRANSP, 0);
-            lv_obj_clear_flag(transition_art, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(transition_art, false);
 
             lv_anim_t fade_in;
             lv_anim_init(&fade_in);
@@ -258,7 +277,6 @@ script:
             lv_anim_start(&fade_in);
           } else {
             lv_img_set_src(now_playing_art, id(sendspin_album_art));
-            lv_img_set_zoom(now_playing_art, LV_ZOOM_NONE);
           }
       - if:
           condition:
@@ -274,10 +292,9 @@ script:
           lv_obj_t *now_playing_art = id(album_art_widget);
           lv_obj_t *transition_art = id(album_art_transition_widget);
           lv_img_set_src(now_playing_art, id(sendspin_album_art));
-          lv_img_set_zoom(now_playing_art, LV_ZOOM_NONE);
           lv_obj_set_x(now_playing_art, 0);
           lv_obj_set_style_img_opa(now_playing_art, LV_OPA_COVER, 0);
-          lv_obj_add_flag(transition_art, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(transition_art, true);
           lv_obj_set_x(transition_art, 0);
 
 
@@ -288,10 +305,10 @@ script:
     then:
       - lambda: |-
           lv_label_set_text(id(volume_feedback_label), text.c_str());
-          lv_obj_clear_flag(id(volume_feedback_box), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(volume_feedback_box), false);
       - delay: 1200ms
       - lambda: |-
-          lv_obj_add_flag(id(volume_feedback_box), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(volume_feedback_box), true);
 
 
   - id: album_art_timeout_fallback
@@ -310,7 +327,7 @@ script:
                 src: fallback_playing_image1
             - lambda: |-
                 if (!id(album_art_slide_active)) {
-                  lv_obj_add_flag(id(album_art_transition_widget), LV_OBJ_FLAG_HIDDEN);
+                  lv_obj_set_hidden(id(album_art_transition_widget), true);
                 }
 
   # Hides the pairing overlay (pages/sendspin.yaml) after a short beat, so a success or
@@ -321,6 +338,23 @@ script:
     then:
       - delay: 3s
       - lvgl.widget.hide: pairing_overlay
+      - if:
+          condition:
+            lambda: 'return id(ui_phase) == ${ui_phase_now_playing};'
+          then:
+            - lvgl.page.show: sendspin_page
+          else:
+            - if:
+                condition:
+                  lambda: 'return id(ui_phase) == ${ui_phase_player_controls};'
+                then:
+                  - script.execute:
+                      id: nav_go
+                      page: 3
+                else:
+                  - script.execute:
+                      id: nav_go
+                      page: 0
 
   - id: mp_idle_debounce
     mode: restart
@@ -342,34 +376,9 @@ script:
                   - micro_wake_word.start:
             - if:
                 condition:
-                  lambda: 'return id(ui_phase) != ${ui_phase_player_controls};'
+                  lambda: 'return id(ui_phase) == ${ui_phase_now_playing};'
                 then:
                   - script.execute:
                       id: set_ui_phase
                       phase: ${ui_phase_standby}
-
-  - id: album_art_float
-    mode: restart
-    then:
-      - while:
-          condition:
-            lambda: 'return id(album_art_floating) || id(dashboard_floating);'
-          then:
-            - lambda: |-
-                if (id(album_art_floating)) {
-                  int range_x = 100;
-                  int range_y = 40;
-                  int16_t rx = (esp_random() % (range_x * 2 + 1)) - range_x;
-                  int16_t ry = (esp_random() % (range_y * 2 + 1)) - range_y;
-                  lv_obj_set_pos(id(controls_media_group), rx, ry);
-                }
-                if (id(dashboard_floating)) {
-                  int range_x = 20;
-                  int range_y = 15;
-                  int16_t rx = (esp_random() % (range_x * 2 + 1)) - range_x;
-                  int16_t ry = (esp_random() % (range_y * 2 + 1)) - range_y;
-                  lv_obj_set_pos(id(time_label), rx, -100 + ry);
-                  lv_obj_set_pos(id(date_label2), rx, 30 + ry);
-                }
-            - delay: 8s
 

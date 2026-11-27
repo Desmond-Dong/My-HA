@@ -1,18 +1,51 @@
 # LVGL Main Configuration
 lvgl:
+  # Explicit id so lambdas/scripts can change the rotation at runtime
+  # (see common/scripts/scripts-orientation.yaml).
+  id: main_lvgl
   on_boot:
     - rx8130.read_time:
-    - script.execute: expand_nav_btn_click_area
-    - script.execute: nav_rail_update
     - script.execute: sync_ha
-    - if:
-        condition:
-          lambda: 'return id(dark_mode);'
-        then:
-          - lvgl.widget.update:
-              id: dark_mode_switch
-              state:
-                checked: true
-    - script.execute: apply_theme
+    - script.execute: ha_sync_subscribe
+    # Page 0 + app bar title/back-button state (the widgets exist by the time
+    # lvgl.on_boot fires, which is how dock_update used to run here).
+    - script.execute: render_page
+    # Reflect current hardware state on the settings page sliders.
+    - lambda: |-
+        // Cover art scaling: the fallback art is 360x360 while the widgets are
+        // ${imageheight} squares (the runtime art is decoded into that exact
+        // slot). LVGL 9 draws images 1:1 by default, so ask CONTAIN to scale
+        // whatever source into the widget instead.
+        lv_obj_t *art_widgets[] = {
+          id(controls_album_art_widget), id(album_art_widget), id(album_art_transition_widget),
+        };
+        for (lv_obj_t *art : art_widgets) {
+          if (art != nullptr) lv_image_set_inner_align(art, LV_IMAGE_ALIGN_CONTAIN);
+        }
+        if (id(settings_brightness_slider) != nullptr) {
+          int b = (int) lroundf(id(Sled).remote_values.get_brightness() * 100.0f);
+          // The slider's range starts at 5, so keep the label and the knob in sync
+          // when the backlight was fully off at boot.
+          if (b < 5) b = 5;
+          if (b > 100) b = 100;
+          lv_slider_set_value(id(settings_brightness_slider), b, LV_ANIM_OFF);
+          char buf[16];
+          snprintf(buf, sizeof(buf), "%d %%", b);
+          lv_label_set_text(id(settings_brightness_label), buf);
+        }
+        if (id(settings_volume_slider) != nullptr) {
+          int v = (int) lroundf(id(external_media_player).volume * 100.0f);
+          if (v < 30) v = 30;
+          if (v > 100) v = 100;
+          lv_slider_set_value(id(settings_volume_slider), v, LV_ANIM_OFF);
+          char buf[16];
+          snprintf(buf, sizeof(buf), "%d %%", v);
+          lv_label_set_text(id(settings_volume_label), buf);
+        }
+        if (id(settings_timeout_label) != nullptr) {
+          char buf[16];
+          snprintf(buf, sizeof(buf), "%.0f s", id(standby_screen_timeout_seconds).state);
+          lv_label_set_text(id(settings_timeout_label), buf);
+        }
   rotation: 90
   byte_order: little_endian

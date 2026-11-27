@@ -5,11 +5,14 @@ substitutions:
   startup_sound_file: Home_Connected # options are: Home_Connected or Home_Connected_Male
   imagemodel: "Gwen" # options: Gwen, Alfred, etc.
 
-  imagewidth:  "720"
-  imageheight: "720"
+  # Cover-art square. 520 keeps every art widget and its decoded source exactly
+  # the same size (no LVGL scaling involved) and cuts ~4 MB of image flash
+  # compared to 720 - headroom for the 44 px CJK title font.
+  imagewidth:  "520"
+  imageheight: "520"
 
   screenwidth:  "1280"
-  screenheight: "780"
+  screenheight: "720"
 
   media_sample_rate: 48000
 
@@ -17,11 +20,6 @@ substitutions:
   ui_phase_player_controls: "1"
   ui_phase_now_playing: "2"
   ui_phase_playlist_menu: "3"
-
-  light_entity: light.shu_fang_deng
-  climate_entity: climate.kong_diao
-  temperature_sensor: sensor.reterminal_e1001_temperature
-  humidity_sensor: sensor.reterminal_e1001_humidity
 
 external_components:
   - source:
@@ -39,6 +37,23 @@ esphome:
   # ("Killed signal terminated program cc1plus" in esp-tflite-micro) when ninja
   # runs with all cores. Drop to 1 if the builder still runs out of RAM.
   compile_process_limit: 2
+  # Third-party components we do not author (micro-opus, micro-decoder,
+  # esp-tflite-micro) plus ESP-IDF's own RISC-V headers emit a wall of warnings
+  # on every build. ESPHome already demotes IDF's -Werror, so they are harmless
+  # but they bury real messages. These are project-wide COMPILE_OPTIONS, so they
+  # also reach managed_components (a per-file -Wno would not).
+  #   micro-opus  silk/NLSF2A.c      -Wmaybe-uninitialized
+  #   IDF riscv   rv_utils.h/csr.h  -Wsign-conversion
+  #   tflite      reference/*.h     -Wshadow
+  build_flags:
+    - -Wno-maybe-uninitialized
+    - -Wno-sign-conversion
+    - -Wno-sign-compare
+    - -Wno-shadow
+    - -Wno-unused-parameter
+    - -Wno-unused-but-set-variable
+    - -Wno-unused-variable
+    - -Wno-unused-function
   on_boot:
     priority: -100
     then:
@@ -75,6 +90,9 @@ esp32:
     type: esp-idf
     advanced:
       enable_idf_experimental_features: true
+      # Boot log: "Set flash_chip: generic ... to save IRAM". Naming the driver
+      # the board actually uses drops the other vendor drivers from the image.
+      flash_chip: generic
     sdkconfig_options:
       CONFIG_LWIP_TCP_WND_DEFAULT: "16384"
       CONFIG_SPI_FLASH_YIELD_DURING_ERASE: "y"
@@ -113,11 +131,16 @@ packages:
   lvgl_main: !include common/lvgl-main.yaml
   # Styles and UI Components
   lvgl_styles: !include common/styles/lvgl-styles.yaml
-  lvgl_sidebar: !include common/navigation/lvgl-sidebar.yaml
+  lvgl_shell: !include common/navigation/lvgl-shell.yaml
   # Pages
   page_dashboard: !include common/pages/dashboard.yaml
   page_light: !include common/pages/light.yaml
   page_climate: !include common/pages/climate.yaml
+  page_environment: !include common/pages/environment.yaml
+  page_clock: !include common/pages/clock.yaml
+  page_timer: !include common/pages/timer.yaml
+  page_voice: !include common/pages/voice.yaml
+  page_system: !include common/pages/system.yaml
   page_boot_sound: !include common/pages/boot-sound.yaml
   page_idle: !include common/pages/idle.yaml
   page_player_controls: !include common/pages/player-controls.yaml
@@ -125,11 +148,15 @@ packages:
   page_settings: !include common/pages/settings.yaml
   # Scripts
   scripts_global: !include common/scripts/scripts-global.yaml
-  scripts_light: !include common/scripts/scripts-light.yaml
+  scripts_clock: !include common/scripts/scripts-clock.yaml
+  scripts_timer: !include common/scripts/scripts-timer.yaml
+  scripts_voice: !include common/scripts/scripts-voice.yaml
+  scripts_ha_sync: !include common/scripts/scripts-ha-sync.yaml
   scripts_climate: !include common/scripts/scripts-climate.yaml
   scripts_media: !include common/scripts/scripts-media.yaml
   scripts_dashboard: !include common/scripts/scripts-dashboard.yaml
   scripts_lyrics: !include common/scripts/scripts-lyrics.yaml
+  scripts_orientation: !include common/scripts/scripts-orientation.yaml
 
 esp32_hosted:
   variant: esp32c6
@@ -162,9 +189,15 @@ psram:
   speed: 200MHz
 
 api:
+  # No `platform: homeassistant` entities are left in this config (entity IDs are
+  # bound at runtime, see common/scripts/scripts-ha-sync.yaml), so nothing pulls in
+  # USE_API_HOMEASSISTANT_STATES automatically. Turn it on explicitly, otherwise
+  # subscribe_home_assistant_state() is compiled out and the HA sync fails to build.
+  homeassistant_states: true
   on_client_connected: 
     then:
       - lvgl.widget.show: api_icon_label
+      - script.execute: ha_sync_subscribe
   on_client_disconnected: 
     then:
       - lvgl.widget.hide: api_icon_label
@@ -427,6 +460,75 @@ sensor:
     id: sendspin_track_duration
     name: Sendspin Track Duration
     internal: true
+    on_value:
+      then:
+        - lambda: |-
+            // Duration drives the right-hand time label of the media progress row.
+            if (id(media_duration_label) != nullptr) {
+              if (std::isnan(x) || x <= 0.0f) {
+                lv_label_set_text(id(media_duration_label), "--:--");
+              } else {
+                int s = (int) (x / 1000.0f);
+                char buf[12];
+                snprintf(buf, sizeof(buf), "%d:%02d", s / 60, s % 60);
+                lv_label_set_text(id(media_duration_label), buf);
+              }
+            }
+
+  # Interpolated playback position in ms. The component freezes/interpolates
+  # around server updates itself; we only render it.
+  - platform: sendspin
+    sendspin_id: sendspin_hub
+    type: track_progress
+    id: sendspin_track_progress
+    name: Sendspin Track Progress
+    internal: true
+    update_interval: 1s
+    accuracy_decimals: 0
+    on_value:
+      then:
+        - lambda: |-
+            if (id(media_progress_bar) == nullptr || id(media_elapsed_label) == nullptr)
+              return;
+            if (std::isnan(x)) {
+              lv_bar_set_value(id(media_progress_bar), 0, LV_ANIM_OFF);
+              lv_label_set_text(id(media_elapsed_label), "0:00");
+              return;
+            }
+            float dur = id(sendspin_track_duration).state;
+            float pct = (std::isnan(dur) || dur <= 0.0f) ? 0.0f : std::min(100.0f, x / dur * 100.0f);
+            lv_bar_set_value(id(media_progress_bar), pct, LV_ANIM_OFF);
+            int s = (int) (x / 1000.0f);
+            char buf[12];
+            snprintf(buf, sizeof(buf), "%d:%02d", s / 60, s % 60);
+            lv_label_set_text(id(media_elapsed_label), buf);
+
+  # Mirror of the speaker volume so the media page slider + % label stay in sync
+  # no matter who changed it (slider, voice, HA, Music Assistant).
+  - platform: template
+    id: media_volume_level
+    name: "Media Volume Level"
+    internal: true
+    update_interval: 2s
+    accuracy_decimals: 2
+    lambda: 'return id(external_media_player).volume;'
+    on_value:
+      then:
+        - lambda: |-
+            if (std::isnan(x)) return;
+            int pct = (int) lroundf(x * 100.0f);
+            if (id(controls_volume_pct) != nullptr) {
+              char buf[8];
+              snprintf(buf, sizeof(buf), "%d%%", pct);
+              lv_label_set_text(id(controls_volume_pct), buf);
+            }
+            // Follow external volume changes, but never fight a drag in progress.
+            if (id(controls_volume_slider) != nullptr) {
+              if (!lv_obj_has_state(id(controls_volume_slider), LV_STATE_PRESSED)) {
+                int v = std::min(100, std::max(30, pct));
+                lv_slider_set_value(id(controls_volume_slider), v, LV_ANIM_ON);
+              }
+            }
 
   - platform: debug
     free:
@@ -464,8 +566,18 @@ sensor:
     lambda: 'return (float) m5_tab5_camera::M5Tab5Camera::stat_requesters_.load();'
 
   - platform: uptime
+    id: uptime_sensor
     name: "Uptime"
     entity_category: diagnostic
+    update_interval: 60s
+    on_value:
+      - lvgl.label.update:
+          id: settings_uptime_label
+          text: !lambda |-
+            int secs = (int) x;
+            char buf[40];
+            snprintf(buf, sizeof(buf), "%dh %02dm", secs / 3600, (secs / 60) % 60);
+            return buf;
 
   - platform: wifi_signal
     id: wifi_signal_strength
@@ -478,6 +590,12 @@ sensor:
     name: "ESP32-P4 Internal Temperature"
     entity_category: diagnostic
     update_interval: 60s
+    on_value:
+      - lvgl.label.update:
+          id: settings_temp_label
+          text:
+            format: "%.1f °C"
+            args: [ 'x' ]
 
   - platform: bmi270
     type: temperature
@@ -531,26 +649,6 @@ sensor:
       # Positive means discharging
       # Negative means charging
   
-  - platform: homeassistant
-    id: cur_temp
-    entity_id: ${temperature_sensor}
-    on_value:
-      - lvgl.label.update:
-          id: temp_label
-          text:
-            format: "%.1f °C"
-            args: [ 'x' ]
-  
-  - platform: homeassistant
-    id: cur_humi
-    entity_id: ${humidity_sensor}
-    on_value:
-      - lvgl.label.update:
-          id: humi_label
-          text:
-            format: "%.1f %%"
-            args: [ 'x' ]
-
   - platform: template
     id: battery_percent
     name: "Battery Percentage"
@@ -676,17 +774,55 @@ number:
     initial_value: 60
     set_action:
       - script.execute: standby_screen_activity
+      - lvgl.label.update:
+          id: settings_timeout_label
+          text:
+            format: "%.0f s"
+            args: [ 'id(standby_screen_timeout_seconds).state' ]
 
   
+button:
+  - platform: restart
+    id: restart_button
+    name: "Restart"
+    entity_category: config
+
 display:
   - platform: st7121
     id: main_display
     dimensions:
       height: 1280
       width: 720
-    color_order: BGR
-    pixel_mode: 24bit
-    color_depth: 24bit
+    # color_order is the panel's element order. It was BGR in the old 24 bit
+    # configuration, but at 16 bit that swap is wrong on this panel: with BGR the
+    # screen came out with red and blue exchanged. RGB565 has no "byte order per
+    # channel" - only the field order inside the 16-bit word - and this panel
+    # wants the plain R5/G6/B5 layout, so nothing is swapped at all.
+    #
+    # The bytes themselves go out little-endian, matching the official BSP
+    # (`.data_endian = LCD_RGB_DATA_ENDIAN_LITTLE`, `BSP_LCD_BIGENDIAN 0`).
+    # If the panel ever shows red and blue exchanged again, this is the single
+    # line to flip (back to BGR).
+    color_order: RGB
+    # 16 bit (= RGB565) matches the official M5Stack Tab5 BSP for the ST7121:
+    # bsp_display_new_with_handles_to_st7123() in m5stack_tab5.c uses
+    # .pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565 with the same 70 MHz clock,
+    # the same 2 data lanes and the same video timing as below.
+    #
+    # It matters because the panel is a video-mode DSI panel: the bridge streams
+    # the framebuffer out of PSRAM continuously, so the pixel depth is a
+    # permanent bandwidth load. At 24 bit it reads ~158 MB/s, at 16 bit
+    # ~105 MB/s, and every extra byte costs headroom for the bursts a page
+    # switch causes (full screen rotate + copy). When the bridge cannot fetch a
+    # line in time it underruns and the panel shows a solid blue frame for that
+    # period - the "blue layer flashes by" symptom. See the ESP-IDF comment in
+    # esp_lcd_panel_dpi.c: "when an underrun happens, the LCD display may
+    # already becomes blue".
+    #
+    # Bonus: 16 bit is also LVGL's native buffer format, so no per-pixel
+    # 565 -> 888 conversion is needed any more.
+    pixel_mode: 16bit
+    color_depth: 16bit
     pclk_frequency: 70MHz
     vsync_pulse_width: 20
     vsync_back_porch: 24
@@ -701,7 +837,9 @@ touchscreen:
   - platform: st7123
     display: main_display
     interrupt_pin: GPIO23
-    update_interval: "50ms"
+    # Reads are interrupt-driven (see "Attach Touch Interrupt" at boot); the
+    # default 50 ms poller only exists to log "Touch Polling Stopped" once.
+    update_interval: never
     calibration:
       x_min: 0
       x_max: 720
@@ -773,13 +911,13 @@ light:
     on_turn_on:
       - lvgl.widget.show: screen_light_overlay
       - lvgl.widget.update:
-          id: screen_light_btn
+          id: screen_light_switch
           state:
             checked: true
     on_turn_off:
       - lvgl.widget.hide: screen_light_overlay
       - lvgl.widget.update:
-          id: screen_light_btn
+          id: screen_light_switch
           state:
             checked: false
 i2s_audio:
@@ -864,6 +1002,8 @@ sendspin:
     # generates the dynamic code. on_display_pairing_code fills it in right after.
     - script.stop: pairing_overlay_hide
     - lvgl.page.show: sendspin_page
+    # The pairing scrim is opaque; keep the status bar out of it.
+    - lvgl.widget.hide: app_bar
     - lvgl.label.update:
         id: pairing_status_label
         text: ""
@@ -873,6 +1013,18 @@ sendspin:
     - lvgl.widget.show: pairing_overlay
     - sendspin.confirm_pairing_window:
   on_display_pairing_code:
+    # Music Assistant pairs with the DYNAMIC code method, which is ungated: the library
+    # starts the attempt right away and this fires WITHOUT on_open_pairing_window having
+    # run (that one only fires on the gesture-gated path). Bring the overlay up here too,
+    # or the code is written into the label while it stays hidden.
+    - script.stop: pairing_overlay_hide
+    - lvgl.page.show: sendspin_page
+    # The pairing scrim is opaque; keep the status bar out of it.
+    - lvgl.widget.hide: app_bar
+    - lvgl.widget.show: pairing_overlay
+    - lvgl.label.update:
+        id: pairing_status_label
+        text: ""
     - lvgl.label.update:
         id: pairing_code_label
         text: !lambda return code;
@@ -958,6 +1110,10 @@ media_player:
         - script.execute:
             id: set_ui_phase
             phase: ${ui_phase_player_controls}
+        # Playing: the media page toggle button shows the pause glyph.
+        - lvgl.label.update:
+            id: controls_toggle_icon
+            text: "\U000F03E4"
 
     on_announcement:
       then:
@@ -982,9 +1138,15 @@ media_player:
         - script.execute:
             id: set_ui_phase
             phase: ${ui_phase_player_controls}
+        - lvgl.label.update:
+            id: controls_toggle_icon
+            text: "\U000F040A"
 
     on_idle:
       then:
+        - lvgl.label.update:
+            id: controls_toggle_icon
+            text: "\U000F040A"
         - if:
             condition:
               lambda: 'return !id(tts_playing);'
@@ -994,6 +1156,10 @@ media_player:
 micro_wake_word:
   id: mww
   vad:
+  # Default is 120 ms, which overflows ("Not enough free bytes in ring buffer")
+  # whenever the main loop stalls (WiFi scan at boot, camera + PPA + LVGL repaint).
+  # 500 ms absorbs those spikes; the cap is 1s.
+  ring_buffer_duration: 500ms
   models:
     - okay_nabu
     - hey_mycroft
@@ -1026,7 +1192,22 @@ voice_assistant:
   microphone: tab5_microphone
   media_player: external_media_player
   micro_wake_word: mww
+  on_start:
+    - script.execute:
+        id: voice_ui
+        state: 1
+  on_stt_end:
+    - script.execute:
+        id: voice_ui
+        state: 2
+  on_error:
+    - script.execute:
+        id: voice_ui
+        state: 4
   on_tts_start:
+    - script.execute:
+        id: voice_ui
+        state: 3
     - micro_wake_word.stop:
     - lambda: 'id(tts_playing) = true;'
     - media_player.volume_set:
@@ -1051,6 +1232,9 @@ voice_assistant:
     - speaker.stop: box_speaker
     - delay: 500ms
     - micro_wake_word.start:
+    - script.execute:
+        id: voice_ui
+        state: 0
   on_client_connected:
     - micro_wake_word.start:
   on_client_disconnected:
@@ -1088,6 +1272,10 @@ text_sensor:
       id: wifi_ip_address
       name: "WiFi IP Address"
       entity_category: diagnostic
+      on_value:
+        - lvgl.label.update:
+            id: settings_ip_label
+            text: !lambda return std::string(x);
 
   - platform: sendspin
     sendspin_id: sendspin_hub
@@ -1102,7 +1290,14 @@ text_sensor:
             text: !lambda return x.c_str();
         - lvgl.label.update:
             id: controls_title_label
-            text: !lambda return x.c_str();
+            text: !lambda |-
+              if (x.empty()) return std::string("未在播放");
+              return x;
+        - lvgl.label.update:
+            id: np_title_label
+            text: !lambda |-
+              if (x.empty()) return std::string("未在播放");
+              return x;
         - lvgl.widget.show: controls_title_label
         - script.execute:
             id: fetch_lyrics
@@ -1120,111 +1315,27 @@ text_sensor:
         - lvgl.label.update:
             id: controls_artist_label
             text: !lambda return x.c_str();
+        - lvgl.label.update:
+            id: np_artist_label
+            text: !lambda return x.c_str();
         - lvgl.widget.show: controls_artist_label
         - script.execute:
             id: fetch_lyrics
             title: !lambda return id(sendspin_title).state;
             artist: !lambda return x;
 
-  - platform: homeassistant
-    id: light_state
-    entity_id: ${light_entity}
-    on_value:
-      then:
-        - lvgl.widget.update:
-            id: light_btn
-            state:
-              checked: !lambda return x == "on";
-              disabled: !lambda return ( x == "unavailable" ) or ( x == "unknown" );
-        - lvgl.widget.update:
-            id: light_click_area
-            clickable: !lambda return !((x == "unavailable") || (x == "unknown"));
-        - lvgl.label.update:
-            id: light_icon_label
-            text_color: !lambda |-
-              if ( x == "on" ) {
-                  return lv_color_hex(0xF5C23B);
-              } else {
-                  return lv_color_hex(0x9E9E9E);
-              }
-            text: !lambda |-
-                static char buf[10];
-                std::string icon;
-                if ( x == "on" ) {
-                    icon = "\U000F18DD";
-                } else {
-                    icon = "\U000F18DE";
-                }
-                snprintf(buf, sizeof(buf), "%s", icon.c_str());
-                return buf;
-
-  - platform: homeassistant
-    id: light_brightness
-    entity_id: ${light_entity}
-    attribute: brightness
-    on_value:
-      - lvgl.slider.update:
-          id: light_slider
-          value: !lambda |-
-            if (x.empty() || x == "None" || 
-                x == "null" || x == "unknown" 
-                || x == "unavailable") 
-                return 0;
-
-            return std::stoi(x);
-
-      - lvgl.label.update:
-          id: light_bright_label
-          text: !lambda |-
-            if ( x.empty() || x == "None" || x == "null" ) {
-                return std::string("off");
-            } 
-            else if ( x == "unknown" || x == "unavailable" ) {
-              return std::string("unavailable");
-            }
-            else {
-              int percent = std::stoi(x) * 100 / 255;
-              return std::to_string(percent) + " %";
-            }
-
-  - platform: homeassistant
-    id: light_name
-    entity_id: ${light_entity}
-    attribute: friendly_name
+  - platform: sendspin
+    sendspin_id: sendspin_hub
+    type: album
+    id: sendspin_album
+    name: Sendspin Album
+    internal: true
     on_value:
       then:
         - lvgl.label.update:
-            id: light_main_label
+            id: controls_album_label
             text: !lambda return x.c_str();
-  
-  - platform: homeassistant
-    id: light_color
-    entity_id: ${light_entity} 
-    attribute: rgb_color
-    on_value:
-      - lambda: id(sync_ha_palette)->execute(x);
-  
-  - platform: homeassistant
-    id: ac_temp
-    entity_id: ${climate_entity}
-    attribute: temperature
-    on_value:
-      - lvgl.spinbox.update:
-          id: temp_spin_box
-          value: !lambda |-
-            return std::stof(x) * 10;
-      - lvgl.arc.update:
-          id: ac_arc
-          value: !lambda |-
-            return std::stof(x) * 10;
-      - lvgl.label.update:
-          id: ac_temp_label
-          text:
-            format: "%.1f °C"
-            args: [ 'std::stof(x)' ]
 
-
-  
 m5_tab5_camera:
   id: tab5_cam
   name: "Tab5 Camera"
