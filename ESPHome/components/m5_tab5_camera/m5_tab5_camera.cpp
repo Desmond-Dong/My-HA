@@ -6,16 +6,19 @@
 
 #include <cstring>
 #include <algorithm>
+#include <cerrno>
 #include <utility>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/time.h>
 #include <linux/videodev2.h>
 #include <esp_heap_caps.h>
 #include <driver/jpeg_encode.h>
 #include <driver/ledc.h>
 #include <driver/ppa.h>
 #include <esp_video_device.h>
+#include <esp_video_ioctl.h>
 #include <esp_video_isp_ioctl.h>
 
 // IDF private header for getting existing I2C bus handle (IDF v5.4+)
@@ -38,6 +41,22 @@ static uint32_t esphome_quality_to_hw_quality(uint8_t quality) {
   // ESP32-P4 hardware JPEG uses 1..100 with larger = better quality.
   uint32_t clamped = std::min<uint32_t>(63, std::max<uint32_t>(6, quality));
   return 95U - ((clamped - 6U) * 65U / 57U);
+}
+
+// esp_video ignores O_NONBLOCK for ioctl(): DQBUF waits on the stream's
+// ready semaphore with the *device* timeout, which defaults to portMAX_DELAY
+// (wait forever). So a non-blocking DQBUF never returns EAGAIN - it simply
+// blocks until the next sensor frame. That is why all capture happens in the
+// encoder task with an explicit, bounded timeout instead of in loop().
+static constexpr uint32_t kDqbufTimeoutMs = 200;
+
+static void requeue_frame(int fd, uint32_t index) {
+  v4l2_buffer buf;
+  memset(&buf, 0, sizeof(buf));
+  buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+  buf.memory = V4L2_MEMORY_MMAP;
+  buf.index  = index;
+  ioctl(fd, VIDIOC_QBUF, &buf);
 }
 
 // ---------------------------------------------------------------------------
@@ -107,96 +126,48 @@ void M5Tab5Camera::loop() {
     return;
   }
 
-  // Drain completed JPEG frames FIRST, before any early return below. If the
-  // queue is left full the encoder task cannot deliver, and its pool-slot
-  // handoff leaks a counting-semaphore slot per failure - three leaks and the
-  // image pool is exhausted (no frames until reboot).
+  // Drain completed JPEG frames FIRST. If the queue is left full the encoder
+  // task cannot deliver and the slot handoff would be lost. Capture, rotation
+  // and JPEG encoding all happen in encoder_task_loop_(): loop() never touches
+  // V4L2, so a 30 fps sensor cannot stall the UI, audio or the API socket.
   EncodedFrame ef;
   while (xQueueReceive(jpeg_queue_, &ef, 0) == pdTRUE) {
     if (ef.data == nullptr || ef.length == 0) {
-      // Re-return this pool slot to the free pool.
-      xSemaphoreGive(image_pool_free_);
+      // Nothing usable: return the slot to the free list.
+      xQueueSend(image_pool_free_q_, &ef.slot, 0);
       continue;
     }
     frames_published_++;
     stat_frames_ = frames_published_;
-    auto releaser = [this](M5Tab5CameraImage *img) {
-      (void)img;
-      xSemaphoreGive(this->image_pool_free_);
+    const uint32_t slot = ef.slot;
+    auto releaser = [this, slot](M5Tab5CameraImage *img) {
+      (void) img;
+      // Slot goes back to the free list only when the last owner (the API
+      // connection or current_image_) drops the image, so the encoder can
+      // never overwrite a frame that is still being transmitted.
+      xQueueSend(this->image_pool_free_q_, &slot, 0);
     };
     publish_frame_(ef.data, ef.length, std::move(releaser));
   }
 
-  // Throttle to configured framerate.
-  uint32_t now = millis();
-  uint32_t min_interval = 1000U / std::max<uint32_t>(1, framerate_);
-  if (now - last_update_ < min_interval) return;
-
-  // Only capture when something is actually asking for a frame.
   uint8_t active = single_requesters_.load() | stream_requesters_.load();
   stat_requesters_ = active;
-  if (active == 0) {
-    // Heartbeat so a silent "no image in HA" is distinguishable (no requesters)
-    // from a capture/encode failure (failures counter climbing).
-    static uint32_t last_diag_ms = 0;
-    uint32_t now_diag = millis();
-    if (now_diag - last_diag_ms >= 30000U) {
-      last_diag_ms = now_diag;
-      ESP_LOGI(TAG,
-               "stats: requesters=%u frames=%u failures=%u drops=%u free_psram=%u "
-               "(no stream/image requested yet - open the camera in HA)",
-               static_cast<unsigned>(active), static_cast<unsigned>(frames_published_),
-               static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_),
-               static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
-    }
-    return;
-  }
-  last_update_ = now;
 
-  // Grab one raw RGB565 frame and hand the buffer to the encoder task. If the
-  // queue is full the previous frame is still being encoded, so we drop it and
-  // requeue the buffer immediately (keeps the pipeline live at target fps).
-  {
-    v4l2_buffer buf;
-    memset(&buf, 0, sizeof(buf));
-    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    buf.memory = V4L2_MEMORY_MMAP;
-    if (ioctl(camera_fd_, VIDIOC_DQBUF, &buf) < 0) {
-      if (errno == EAGAIN) {
-        // Non-blocking DQBUF: no frame completed yet, retry on the next tick.
-        return;
-      }
-      uint32_t tm = millis();
-      if (tm - last_capture_error_log_ > 5000U) {
-        ESP_LOGW(TAG, "VIDIOC_DQBUF failed: %s", strerror(errno));
-        last_capture_error_log_ = tm;
-      }
-      return;
-    }
-    RawFrame rf;
-    rf.index = buf.index;
-    rf.bytesused = buf.bytesused;
-    if (xQueueSend(raw_queue_, &rf, 0) != pdTRUE) {
-      // Encoder busy -> requeue this buffer without encoding.
-      drops_queue_full_++;
-      uint32_t tm = millis();
-      if (tm - last_capture_error_log_ > 5000U) {
-        ESP_LOGW(TAG, "raw_queue full - dropping frame (total drops=%u)", (unsigned) drops_queue_full_);
-        last_capture_error_log_ = tm;
-      }
-      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
-    }
-  }
-
-  // Periodic stats while actively streaming so drops/jank are visible at runtime.
-  static uint32_t last_active_diag_ms = 0;
-  uint32_t now_active = millis();
-  if (now_active - last_active_diag_ms >= 10000U) {
-    last_active_diag_ms = now_active;
-    ESP_LOGI(TAG, "stats: requesters=%u frames=%u failures=%u drops=%u",
+  // Periodic counters: frames encoded, encode failures, drops, and how many
+  // JPEG pool slots are free. pool_free glued to 0 means the network cannot
+  // keep up with the configured framerate/quality, not the camera pipeline.
+  static uint32_t last_diag_ms = 0;
+  uint32_t now = millis();
+  if (now - last_diag_ms >= (active == 0 ? 30000U : 10000U)) {
+    last_diag_ms = now;
+    ESP_LOGI(TAG, "stats: requesters=%u frames=%u failures=%u drops=%u pool_free=%u free_psram=%u",
              static_cast<unsigned>(active), static_cast<unsigned>(frames_published_),
-             static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_));
-    log_ipa_diagnostics_();
+             static_cast<unsigned>(capture_failures_), static_cast<unsigned>(drops_queue_full_),
+             static_cast<unsigned>(uxQueueMessagesWaiting(image_pool_free_q_)),
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+    if (active != 0) {
+      log_ipa_diagnostics_();
+    }
   }
 }
 
@@ -399,16 +370,28 @@ bool M5Tab5Camera::init_camera_sensor_() {
 
   // 5. V4L2 capture setup
   // BSP_CAMERA_DEVICE = ESP_VIDEO_MIPI_CSI_DEVICE_NAME = "/dev/video0"
-  // O_NONBLOCK: a plain DQBUF sleeps until the next sensor frame (~33ms),
-  // which would stall the whole ESPHome main loop (UI/audio/network) once per
-  // capture. With O_NONBLOCK, DQBUF returns EAGAIN when no frame is ready and
-  // the next loop() tick simply retries.
+  // O_NONBLOCK is kept on the fd for the descriptor itself, but esp_video does
+  // NOT honour it on DQBUF: the wait uses the device-wide timeout, which
+  // defaults to portMAX_DELAY. A bounded timeout is set below so the encoder
+  // task can wait for the next frame without being able to hang forever.
   camera_fd_ = open("/dev/video0", O_RDWR | O_NONBLOCK);
   if (camera_fd_ < 0) {
     ESP_LOGE(TAG, "Cannot open /dev/video0: %s", strerror(errno));
     return false;
   }
   ESP_LOGI(TAG, "Opened /dev/video0 (fd=%d)", camera_fd_);
+
+  {
+    struct timeval tv;
+    tv.tv_sec  = kDqbufTimeoutMs / 1000;
+    tv.tv_usec = (kDqbufTimeoutMs % 1000) * 1000;
+    if (ioctl(camera_fd_, VIDIOC_S_DQBUF_TIMEOUT, &tv) == 0) {
+      ESP_LOGI(TAG, "VIDIOC_DQBUF timeout set to %u ms", (unsigned) kDqbufTimeoutMs);
+    } else {
+      ESP_LOGW(TAG, "VIDIOC_S_DQBUF_TIMEOUT failed: %s (DQBUF will block until a frame arrives)",
+               strerror(errno));
+    }
+  }
 
   // Query capabilities
   {
@@ -622,34 +605,64 @@ void M5Tab5Camera::encoder_task_entry_(void *arg) {
 }
 
 void M5Tab5Camera::encoder_task_loop_() {
-  ESP_LOGI(TAG, "encoder task started");
+  ESP_LOGI(TAG, "encoder task started (capture + rotate + hardware JPEG)");
+  uint32_t stat_frames = 0;
+  uint32_t stat_bytes = 0;
+  uint32_t stat_enc_ms = 0;
+  uint32_t stat_since = millis();
+
   for (;;) {
-    RawFrame rf;
-    if (xQueueReceive(raw_queue_, &rf, portMAX_DELAY) != pdTRUE) {
-      continue;
-    }
     if (encoder_quit_) {
       vTaskDelete(nullptr);
     }
 
-    // Encode the raw RGB565 frame. jpeg_out_buf_ is written in place by the
-    // hardware JPEG engine. The V4L2 buffer handed to us by the queue is only
-    // returned (QBUF) after encoding has finished, so the driver never
-    // overwrites the raw pixels while we read them.
-    uint8_t *raw = (uint8_t *)v4l2_buffers_[rf.index].start;
-    if (raw == nullptr || rf.bytesused == 0) {
-      v4l2_buffer buf;
-      memset(&buf, 0, sizeof(buf));
-      buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-      buf.memory = V4L2_MEMORY_MMAP;
-      buf.index  = rf.index;
-      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
+    // Nobody wants a picture: leave the driver's buffers queued and idle, so
+    // the ISP pipeline does not spin while the camera is closed in HA.
+    if ((single_requesters_.load() | stream_requesters_.load()) == 0) {
+      vTaskDelay(pdMS_TO_TICKS(20));
       continue;
     }
 
+    // One blocking, bounded DQBUF per sensor interval. Doing this here (and
+    // not in loop()) means the ESPHome main loop never waits on the sensor:
+    // UI, audio and the API socket keep running while the camera streams.
+    v4l2_buffer buf;
+    memset(&buf, 0, sizeof(buf));
+    buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+    if (ioctl(camera_fd_, VIDIOC_DQBUF, &buf) < 0) {
+      if (errno == ETIMEDOUT) {
+        continue;  // no frame within the timeout - wait for the next one
+      }
+      uint32_t tm = millis();
+      if (tm - last_capture_error_log_ > 5000U) {
+        ESP_LOGW(TAG, "VIDIOC_DQBUF failed: %s", strerror(errno));
+        last_capture_error_log_ = tm;
+      }
+      continue;
+    }
+
+    const uint32_t now = millis();
+    const uint32_t min_interval = 1000U / std::max<uint32_t>(1, framerate_);
+
+    uint8_t *raw = (uint8_t *)v4l2_buffers_[buf.index].start;
+    if (raw == nullptr || buf.bytesused == 0) {
+      requeue_frame(camera_fd_, buf.index);
+      continue;
+    }
+
+    // Rate limit: a frame that arrives before the configured interval is
+    // requeued untouched instead of being held back. No raw backlog builds up,
+    // so the picture stays fresh and the intervals stay evenly spaced.
+    if (last_encode_ms_ != 0 && now - last_encode_ms_ < min_interval) {
+      requeue_frame(camera_fd_, buf.index);
+      continue;
+    }
+    last_encode_ms_ = now;
+
     // Rotate 180° post-ISP (sensor is native). PPA first, CPU loop fallback.
     uint8_t *enc_src    = raw;
-    uint32_t enc_src_len = rf.bytesused;
+    uint32_t enc_src_len = buf.bytesused;
     if (ppa_ready_) {
       ppa_srm_oper_config_t srm = {};
       srm.in.buffer             = raw;
@@ -710,14 +723,7 @@ void M5Tab5Camera::encoder_task_loop_() {
                                          jpeg_out_buf_, jpeg_out_buf_size_, &jpeg_len);
 
     // Encoding done (success or not) - safe to return the V4L2 buffer now.
-    {
-      v4l2_buffer buf;
-      memset(&buf, 0, sizeof(buf));
-      buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-      buf.memory = V4L2_MEMORY_MMAP;
-      buf.index  = rf.index;
-      ioctl(camera_fd_, VIDIOC_QBUF, &buf);
-    }
+    requeue_frame(camera_fd_, buf.index);
 
     if (ret != ESP_OK || jpeg_len == 0) {
       capture_failures_++;
@@ -730,29 +736,45 @@ void M5Tab5Camera::encoder_task_loop_() {
       continue;
     }
 
-    // Take a free pool slot (drop frame if none available - keeps latency low).
-    if (xSemaphoreTake(image_pool_free_, 0) != pdTRUE) {
+    // Take a *free* pool slot from the free list. A slot still owned by a
+    // CameraImage that the API is transmitting is not in the list, so it can
+    // never be overwritten mid-transfer (that showed up as torn frames).
+    uint32_t slot = 0;
+    if (xQueueReceive(image_pool_free_q_, &slot, 0) != pdTRUE) {
       drops_queue_full_++;
       uint32_t tm = millis();
       if (tm - last_capture_error_log_ > 5000U) {
-        ESP_LOGW(TAG, "image pool full - dropping frame (total drops=%u)", (unsigned) drops_queue_full_);
+        ESP_LOGW(TAG, "image pool exhausted - dropping frame (total drops=%u)", (unsigned) drops_queue_full_);
         last_capture_error_log_ = tm;
       }
       continue;
     }
-    uint32_t slot = image_pool_slot_taken_ = (image_pool_slot_taken_ + 1) % kImagePoolSize;
 
     EncodedFrame ef;
-    ef.data   = image_pool_ + slot * image_pool_slot_size_;
+    ef.data   = image_pool_ + (size_t) slot * image_pool_slot_size_;
     ef.length = jpeg_len;
     ef.slot   = slot;
     memcpy(ef.data, jpeg_out_buf_, jpeg_len);
     if (xQueueSend(jpeg_queue_, &ef, 0) != pdTRUE) {
-      // Main loop has not drained the queue: return the slot or it leaks
-      // (three leaks = pool exhausted = no frames until reboot).
-      xSemaphoreGive(image_pool_free_);
+      // Main loop has not drained the queue: hand the slot straight back.
+      xQueueSend(image_pool_free_q_, &slot, 0);
       drops_queue_full_++;
       continue;
+    }
+
+    stat_frames++;
+    stat_bytes += jpeg_len;
+    stat_enc_ms += millis() - now;
+    if (millis() - stat_since >= 10000U && stat_frames > 0) {
+      const uint32_t span = millis() - stat_since;
+      ESP_LOGI(TAG, "stream: %u frames / %u ms = %.1f fps, avg frame %u B, avg rotate+encode %u ms, pool_free=%u",
+               (unsigned) stat_frames, (unsigned) span, (double) stat_frames * 1000.0 / (double) span,
+               (unsigned) (stat_bytes / stat_frames), (unsigned) (stat_enc_ms / stat_frames),
+               (unsigned) uxQueueMessagesWaiting(image_pool_free_q_));
+      stat_frames = 0;
+      stat_bytes = 0;
+      stat_enc_ms = 0;
+      stat_since = millis();
     }
   }
 }
@@ -766,20 +788,22 @@ bool M5Tab5Camera::init_encoder_task_() {
              (unsigned)image_pool_slot_size_);
     return false;
   }
-  image_pool_free_ = xSemaphoreCreateCounting(kImagePoolSize, kImagePoolSize);
-  if (image_pool_free_ == nullptr) {
-    ESP_LOGE(TAG, "xSemaphoreCreateCounting failed");
+  image_pool_free_q_ = xQueueCreate(kImagePoolSize, sizeof(uint32_t));
+  if (image_pool_free_q_ == nullptr) {
+    ESP_LOGE(TAG, "image pool free-list create failed");
     return false;
   }
-  raw_queue_  = xQueueCreate(num_buffers_, sizeof(RawFrame));
+  for (uint32_t slot = 0; slot < kImagePoolSize; slot++) {
+    xQueueSend(image_pool_free_q_, &slot, 0);
+  }
   jpeg_queue_ = xQueueCreate(2, sizeof(EncodedFrame));
-  if (raw_queue_ == nullptr || jpeg_queue_ == nullptr) {
-    ESP_LOGE(TAG, "queue create failed");
+  if (jpeg_queue_ == nullptr) {
+    ESP_LOGE(TAG, "jpeg queue create failed");
     return false;
   }
 
-  // Core 1 keeps the encode+rotate path off the ESPHome main loop core, same
-  // core assignment as the M5Stack factory camera task.
+  // Core 1 keeps the capture/rotate/encode path off the ESPHome main loop
+  // core, same core assignment as the M5Stack factory camera task.
   BaseType_t ok = xTaskCreatePinnedToCore(encoder_task_entry_, "m5tab5_jpeg",
                                           8192, this, 5, &encoder_task_, 1);
   if (ok != pdPASS) {
@@ -797,7 +821,9 @@ void M5Tab5Camera::publish_frame_(uint8_t *data, size_t length, M5Tab5CameraImag
   for (auto *listener : listeners_) {
     listener->on_camera_image(current_image_);
   }
-  single_requesters_ = 0;
+  // Clear only the single-image requests this frame satisfied; a request that
+  // arrived while the frame was being published stays pending for the next one.
+  single_requesters_.fetch_and((uint8_t) ~requesters);
 }
 
 }  // namespace esphome::m5_tab5_camera

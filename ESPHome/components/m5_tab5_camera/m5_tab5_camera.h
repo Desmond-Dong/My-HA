@@ -58,17 +58,11 @@ struct V4L2Buffer {
   size_t length;
 };
 
-/* Message carried from the main loop to the encoder task. */
-struct RawFrame {
-  uint32_t index;       // V4L2 queued buffer index (owned by encoder until requeued)
-  uint32_t bytesused;   // valid payload length in that buffer
-};
-
 /* Message returned from the encoder task to the main loop. */
 struct EncodedFrame {
   uint8_t *data;        // pointer into the fixed image pool
   size_t   length;      // JPEG byte length
-  uint32_t slot;        // pool slot index, returned on image destruction
+  uint32_t slot;        // pool slot index, returned to the free list on destruction
 };
 
 /* ---------------- CameraImageReader class ---------------- */
@@ -143,7 +137,6 @@ class M5Tab5Camera : public camera::Camera {
   std::atomic<uint8_t> single_requesters_{0};
   std::atomic<uint8_t> stream_requesters_{0};
   std::vector<camera::CameraListener *> listeners_;
-   uint32_t last_update_{0};
    uint32_t last_capture_error_log_{0};
    uint32_t frames_published_{0};
    uint32_t capture_failures_{0};
@@ -176,19 +169,22 @@ class M5Tab5Camera : public camera::Camera {
   uint8_t *jpeg_out_buf_{nullptr};
   uint32_t jpeg_out_buf_size_{0};
 
-  /* Dedicated encoder task that offloads rotation + JPEG hardware encoding
-   * from the ESPHome main loop so the UI/network/diagnostics stay responsive. */
+  /* Dedicated capture+encoder task: it dequeues V4L2 frames, rotates them and
+   * runs the hardware JPEG encoder, so neither the ESPHome main loop nor the
+   * UI/network ever blocks on the sensor. */
   TaskHandle_t encoder_task_{nullptr};
-  QueueHandle_t raw_queue_{nullptr};    // main -> encoder: RawFrame
   QueueHandle_t jpeg_queue_{nullptr};   // encoder -> main: EncodedFrame
   int encoder_quit_{0};
+  uint32_t last_encode_ms_{0};          // last frame handed to the encoder
 
-  /* Fixed JPEG delivery pool (eliminates per-frame malloc/memcpy). */
+  /* Fixed JPEG delivery pool. The free list holds the indices of the slots
+   * that are actually available, so a slot still owned by a CameraImage that
+   * the API is transmitting can never be handed out again (doing so produced
+   * torn JPEGs: half of one frame, half of the next). */
   static constexpr uint32_t kImagePoolSize = 3;
   uint8_t *image_pool_{nullptr};
   size_t image_pool_slot_size_{0};
-  uint32_t image_pool_slot_taken_{0};
-  SemaphoreHandle_t image_pool_free_{nullptr};
+  QueueHandle_t image_pool_free_q_{nullptr};
 };
 
 }  // namespace esphome::m5_tab5_camera
