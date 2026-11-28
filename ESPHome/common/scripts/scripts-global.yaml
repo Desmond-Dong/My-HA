@@ -132,7 +132,12 @@ script:
       - script.stop: player_controls_timeout
       - lambda: |-
           id(ui_phase) = phase;
-      - script.execute: standby_screen_activity
+      # No standby_screen_activity here on purpose. A phase change is not a user
+      # interaction: media_player.on_play/on_pause (tab5-minimal.yaml) call this
+      # script, and with a busy Music Assistant stream those fire often enough to
+      # keep stamping the idle clock, so the screen never dimmed. The clock is
+      # stamped at the real input paths instead: touchscreen.on_touch, nav_go,
+      # the transport buttons, and on_boot.
       - if:
           condition:
             lambda: 'return phase == ${ui_phase_standby};'
@@ -188,6 +193,13 @@ script:
     mode: restart
     then:
       - lambda: |-
+          // Trace hook: every wake lands here, so one log line says how long the
+          // screen had actually been idle and which stage was in force.
+          ESP_LOGI("standby", "wake: idle=%us stage=%d off=%d dimmed=%d bright=%.2f",
+                   (unsigned) ((millis() - id(screen_activity_ms)) / 1000),
+                   id(screen_standby_stage), (int) id(screen_was_off),
+                   (int) id(screen_timeout_dimmed),
+                   id(Sled).remote_values.get_brightness());
           id(screen_activity_ms) = millis();
           id(screen_standby_target) = 0;
       # Restore before clearing the flags: if a second touch restarts this
@@ -233,12 +245,21 @@ script:
     then:
       - lambda: |-
           id(screen_standby_target) = 0;
+          const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
+          const uint32_t idle_ms = millis() - id(screen_activity_ms);
+          // 10 s heartbeat: if the screen stays lit this line says why (timeout
+          // switched off, timer holding it awake, or the clock being re-stamped).
+          static uint32_t dbg_n = 0;
+          if ((++dbg_n % 10U) == 0U) {
+            ESP_LOGD("standby", "tick: idle=%us timeout=%us stage=%d en=%d off=%d timer=%d/%d",
+                     (unsigned) (idle_ms / 1000U), (unsigned) (total_ms / 1000U),
+                     id(screen_standby_stage), (int) id(standby_screen_timeout_enabled).state,
+                     (int) id(screen_was_off), (int) id(timer_is_active), (int) id(timer_ringing));
+          }
           if (!id(standby_screen_timeout_enabled).state) return;
           if (id(timer_is_active) || id(timer_ringing)) return;
           if (id(screen_was_off)) return;
-          const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
           if (total_ms == 0) return;
-          const uint32_t idle_ms = millis() - id(screen_activity_ms);
           if (idle_ms >= total_ms) {
             id(screen_standby_target) = 3;
           } else if (idle_ms >= total_ms * 2 / 3) {
@@ -258,7 +279,11 @@ script:
     parameters:
       stage: int
     then:
-      - lambda: 'id(screen_standby_stage) = stage;'
+      - lambda: |-
+          id(screen_standby_stage) = stage;
+          ESP_LOGI("standby", "stage -> %d (timeout=%.0fs bright=%.2f)",
+                   stage, id(standby_screen_timeout_seconds).state,
+                   id(Sled).remote_values.get_brightness());
       - if:
           condition:
             lambda: 'return stage == 1;'

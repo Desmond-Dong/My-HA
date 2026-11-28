@@ -60,6 +60,19 @@ esphome:
       - script.execute:
           id: set_ui_phase
           phase: ${ui_phase_standby}
+      # set_ui_phase no longer stamps the idle clock (media state churn used to
+      # keep resetting it), so the boot path does it explicitly - otherwise
+      # screen_activity_ms would stay 0 and millis() alone would look like
+      # hours of idleness. Also line preferred_screen_brightness up with the
+      # brightness the light restored, so the first dim step scales from what
+      # is actually on screen.
+      - lambda: |-
+          const float boot_brightness = id(Sled).remote_values.get_brightness();
+          if (boot_brightness > 0.01f) id(preferred_screen_brightness) = boot_brightness;
+          ESP_LOGI("standby", "boot: timeout=%.0fs enabled=%d bright=%.2f",
+                   id(standby_screen_timeout_seconds).state,
+                   (int) id(standby_screen_timeout_enabled).state, boot_brightness);
+      - script.execute: standby_screen_activity
       # Configure audio based on headphone detection state
       - delay: 500ms
       - if:

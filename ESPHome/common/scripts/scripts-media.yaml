@@ -30,6 +30,9 @@ script:
 
   - id: player_controls_keep_open
     then:
+      # set_ui_phase no longer stamps the idle clock (see scripts-global.yaml),
+      # so a transport press has to do it itself.
+      - script.execute: standby_screen_activity
       - script.execute:
           id: set_ui_phase
           phase: ${ui_phase_player_controls}
