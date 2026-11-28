@@ -1,0 +1,37 @@
+# Voice assistant UI helpers.
+#
+# The VA pipeline triggers in tab5-minimal.yaml call voice_ui with a state code:
+#   0 idle, 1 listening, 2 thinking, 3 answering, 4 error
+script:
+  - id: voice_ui
+    parameters:
+      state: int
+    then:
+      - lambda: |-
+          const char *text = "点一下开始说话";
+          uint32_t color = 0x8A93A3;
+          const char *icon = "\U000F036C";   // microphone
+          bool listening = false;
+          switch (state) {
+            case 1: text = "正在聆听…"; color = 0xFFB454; icon = "\U000F036D"; listening = true; break;
+            case 2: text = "思考中…";   color = 0x4CC2FF; break;
+            case 3: text = "正在回答…"; color = 0x4CD6A0; break;
+            case 4: text = "出错了, 再试一次"; color = 0xFF8A8A; break;
+            default: break;
+          }
+          if (id(va_state_label) != nullptr) {
+            lv_label_set_text(id(va_state_label), text);
+            lv_obj_set_style_text_color(id(va_state_label), lv_color_hex(color), 0);
+          }
+          if (id(va_icon_label) != nullptr) {
+            lv_label_set_text(id(va_icon_label), icon);
+            lv_obj_set_style_text_color(id(va_icon_label),
+                lv_color_hex(listening ? 0x10141A : 0xF2F4F8), 0);
+          }
+          if (id(va_mic_btn) != nullptr) {
+            lv_obj_set_style_bg_color(id(va_mic_btn),
+                lv_color_hex(listening ? 0xFFB454 : 0x222833), 0);
+          }
+          if (id(va_tile_value) != nullptr) {
+            lv_label_set_text(id(va_tile_value), state == 0 ? "点按说话" : text);
+          }

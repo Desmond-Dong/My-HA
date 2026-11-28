@@ -1,0 +1,230 @@
+# Timer page: a local kitchen timer. Runs entirely on the device (no HA timer
+# entity needed) and rings through the existing announcement pipeline.
+lvgl:
+  pages:
+    - id: timer_page
+      scrollable: false
+      bg_color: 0x0B0E11
+      widgets:
+        # ---- left: countdown ----
+        - obj:
+            x: 40
+            y: 88
+            width: 760
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  id: timer_status_label
+                  x: 32
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0xFFB454
+                  text: "待机"
+
+              - label:
+                  id: timer_countdown
+                  x: 32
+                  y: 70
+                  text_font: montserrat_96
+                  text_color: 0xF2F4F8
+                  text: "0:00"
+
+              - bar:
+                  id: timer_progress_bar
+                  x: 32
+                  y: 206
+                  width: 696
+                  height: 14
+                  radius: 7
+                  min_value: 0
+                  max_value: 100
+                  value: 0
+                  bg_color: 0x1C222C
+                  bg_opa: COVER
+                  indicator:
+                    radius: 7
+                    bg_color: 0xFFB454
+
+              - obj:
+                  x: 32
+                  y: 262
+                  width: 696
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 282
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "快速加时(分钟)"
+
+              - button:
+                  x: 32
+                  y: 330
+                  width: 160
+                  height: 96
+                  styles: ctrl_btn
+                  radius: 24
+                  on_click:
+                    - script.execute:
+                        id: timer_add
+                        minutes: 1
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "+1"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 210
+                  y: 330
+                  width: 160
+                  height: 96
+                  styles: ctrl_btn
+                  radius: 24
+                  on_click:
+                    - script.execute:
+                        id: timer_add
+                        minutes: 5
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "+5"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 388
+                  y: 330
+                  width: 160
+                  height: 96
+                  styles: ctrl_btn
+                  radius: 24
+                  on_click:
+                    - script.execute:
+                        id: timer_add
+                        minutes: 10
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "+10"
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+
+              - button:
+                  x: 566
+                  y: 330
+                  width: 162
+                  height: 96
+                  bg_color: 0xFFB454
+                  bg_opa: COVER
+                  border_opa: TRANSP
+                  radius: 24
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0xFFC978
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: timer_add
+                        minutes: 15
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "+15"
+                        text_font: montserrat_48
+                        text_color: 0x10141A
+
+              - label:
+                  x: 32
+                  y: 470
+                  width: 696
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  long_mode: WRAP
+                  text: "计时期间屏幕不会自动熄灭; 响铃后点「停止」结束。"
+
+        # ---- right: transport ----
+        - obj:
+            x: 840
+            y: 88
+            width: 400
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 28
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "计时控制"
+
+              - button:
+                  id: timer_toggle_btn
+                  x: 32
+                  y: 76
+                  width: 336
+                  height: 140
+                  bg_color: 0xFFB454
+                  bg_opa: COVER
+                  border_opa: TRANSP
+                  radius: 26
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0xFFC978
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute: timer_toggle
+                  widgets:
+                    - label:
+                        id: timer_toggle_label
+                        align: CENTER
+                        text: "开始 / 暂停"
+                        text_font: font_cjk_28
+                        text_color: 0x10141A
+
+              - button:
+                  id: timer_reset_btn
+                  x: 32
+                  y: 240
+                  width: 336
+                  height: 96
+                  radius: 24
+                  bg_color: 0x241A1A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x4A2A2A
+                  border_opa: COVER
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x3A2222
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute: timer_stop
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "停止并清零"
+                        text_font: font_cjk_28
+                        text_color: 0xFF8A8A
+
+              - obj:
+                  x: 32
+                  y: 370
+                  width: 336
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 396
+                  width: 336
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  long_mode: WRAP
+                  text: "「开始 / 暂停」在没有计时时会启动一个 5 分钟计时。"

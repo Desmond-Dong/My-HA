@@ -1,0 +1,59 @@
+# Clock Scripts: one-second tick that feeds the clock page and the home clock tile.
+script:
+  - id: clock_tick
+    then:
+      - lambda: |-
+          auto t = id(ha_time).now();
+          if (!t.is_valid()) return;
+          char buf[48];
+
+          // Home tile + clock page: HH:MM every second (cheap, LVGL only repaints
+          // the labels that are actually visible).
+          snprintf(buf, sizeof(buf), "%02d:%02d", t.hour, t.minute);
+          if (id(clk_tile_value) != nullptr) lv_label_set_text(id(clk_tile_value), buf);
+          if (id(clk_time) != nullptr) lv_label_set_text(id(clk_time), buf);
+
+          if (id(clk_second_bar) != nullptr)
+            lv_bar_set_value(id(clk_second_bar), t.second, LV_ANIM_OFF);
+
+          // Everything below changes once a minute at most.
+          static int last_minute = -1;
+          static int last_day = -1;
+          if (t.minute != last_minute || t.day_of_month != last_day) {
+            last_minute = t.minute;
+            last_day = t.day_of_month;
+
+            snprintf(buf, sizeof(buf), "%04d年%02d月%02d日", t.year, t.month, t.day_of_month);
+            if (id(clk_date) != nullptr) lv_label_set_text(id(clk_date), buf);
+
+            static const char *weekdays[] = {
+              "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"
+            };
+            if (id(clk_weekday) != nullptr)
+              lv_label_set_text(id(clk_weekday), weekdays[(t.day_of_week - 1) % 7]);
+
+            snprintf(buf, sizeof(buf), "本年第 %d 天", t.day_of_year);
+            if (id(clk_yearday) != nullptr) lv_label_set_text(id(clk_yearday), buf);
+
+            snprintf(buf, sizeof(buf), "第 %d 周", (t.day_of_year - 1) / 7 + 1);
+            if (id(clk_week) != nullptr) lv_label_set_text(id(clk_week), buf);
+          }
+
+          // Day progress + countdown to midnight.
+          const int secs = t.hour * 3600 + t.minute * 60 + t.second;
+          const int pct = secs * 100 / 86400;
+          if (id(clk_day_bar) != nullptr) lv_bar_set_value(id(clk_day_bar), pct, LV_ANIM_OFF);
+          if (id(clk_day_percent) != nullptr) {
+            snprintf(buf, sizeof(buf), "今日已过 %d%%", pct);
+            lv_label_set_text(id(clk_day_percent), buf);
+          }
+          const int left = 86400 - secs;
+          if (id(clk_remaining) != nullptr) {
+            snprintf(buf, sizeof(buf), "%d:%02d", left / 3600, (left / 60) % 60);
+            lv_label_set_text(id(clk_remaining), buf);
+          }
+
+interval:
+  - interval: 1s
+    then:
+      - script.execute: clock_tick

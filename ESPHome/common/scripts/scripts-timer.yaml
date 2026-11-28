@@ -1,0 +1,141 @@
+# Local kitchen timer: countdown, progress bar, ring through the announcement
+# pipeline. State lives in the timer_* globals shared with the screensaver.
+globals:
+  - id: timer_paused
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: timer_ringing
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+script:
+  # Repaint every timer-related label/bar from the globals.
+  - id: timer_render
+    then:
+      - lambda: |-
+          if (id(timer_countdown) == nullptr) return;
+          const int left = id(timer_seconds_left);
+          char buf[24];
+          if (left >= 3600) {
+            snprintf(buf, sizeof(buf), "%d:%02d:%02d", left / 3600, (left / 60) % 60, left % 60);
+          } else {
+            snprintf(buf, sizeof(buf), "%d:%02d", left / 60, left % 60);
+          }
+          lv_label_set_text(id(timer_countdown), buf);
+
+          const int pct = id(timer_total_seconds) > 0
+                              ? left * 100 / id(timer_total_seconds)
+                              : 0;
+          lv_bar_set_value(id(timer_progress_bar), pct, LV_ANIM_OFF);
+
+          const bool running = id(timer_is_active) && !id(timer_paused);
+          if (id(timer_toggle_label) != nullptr) {
+            lv_label_set_text(id(timer_toggle_label),
+                              id(timer_ringing) ? "停止响铃" : (running ? "暂停" : (id(timer_is_active) ? "继续" : "开始 5 分钟")));
+          }
+          if (id(timer_status_label) != nullptr) {
+            lv_label_set_text(id(timer_status_label),
+                              id(timer_ringing) ? "响铃中" : (running ? "计时中" : (id(timer_is_active) ? "已暂停" : "待机")));
+          }
+          // Home tile summary
+          if (id(timer_tile_value) != nullptr) {
+            char tile[32];
+            if (id(timer_ringing)) {
+              snprintf(tile, sizeof(tile), "响铃中");
+            } else if (id(timer_is_active)) {
+              if (left >= 3600) {
+                snprintf(tile, sizeof(tile), "%s%d:%02d:%02d", id(timer_paused) ? "暂停 " : "",
+                         left / 3600, (left / 60) % 60, left % 60);
+              } else {
+                snprintf(tile, sizeof(tile), "%s%d:%02d", id(timer_paused) ? "暂停 " : "",
+                         left / 60, left % 60);
+              }
+            } else {
+              snprintf(tile, sizeof(tile), "待机");
+            }
+            lv_label_set_text(id(timer_tile_value), tile);
+          }
+
+  # One-second countdown loop. Exits by itself when the timer stops or pauses.
+  - id: timer_tick
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: 'return id(timer_is_active) && !id(timer_paused);'
+          then:
+            - delay: 1s
+            - lambda: |-
+                if (id(timer_seconds_left) > 0) id(timer_seconds_left)--;
+            - script.execute: timer_render
+            - if:
+                condition:
+                  lambda: 'return id(timer_seconds_left) <= 0 && id(timer_is_active);'
+                then:
+                  - lambda: |-
+                      id(timer_is_active) = false;
+                      id(timer_ringing) = true;
+                  - script.execute: timer_render
+                  # Wake the panel up so the ring is visible (the standby guard
+                  # also stops dimming while timer_ringing is true).
+                  - script.execute: standby_screen_activity
+                  - script.execute: ring_timer
+
+  - id: timer_add
+    parameters:
+      minutes: int
+    then:
+      - if:
+          condition:
+            lambda: 'return id(timer_ringing);'
+          then:
+            - script.execute: timer_stop
+      - lambda: |-
+          id(timer_total_seconds) += minutes * 60;
+          id(timer_seconds_left) += minutes * 60;
+          id(timer_is_active) = true;
+          id(timer_paused) = false;
+      - script.execute: timer_render
+      - script.execute: timer_tick
+
+  - id: timer_toggle
+    then:
+      - if:
+          condition:
+            lambda: 'return id(timer_ringing);'
+          then:
+            - script.execute: timer_stop
+          else:
+            - lambda: |-
+                if (!id(timer_is_active)) {
+                  if (id(timer_seconds_left) <= 0) {
+                    id(timer_seconds_left) = 300;
+                    id(timer_total_seconds) = 300;
+                  }
+                  id(timer_is_active) = true;
+                  id(timer_paused) = false;
+                } else {
+                  id(timer_paused) = !id(timer_paused);
+                }
+            - script.execute: timer_render
+            - script.execute: timer_tick
+
+  - id: timer_stop
+    then:
+      - lambda: |-
+          id(timer_is_active) = false;
+          id(timer_paused) = false;
+          id(timer_seconds_left) = 0;
+          id(timer_total_seconds) = 0;
+      - if:
+          condition:
+            lambda: 'return id(timer_ringing);'
+          then:
+            - lambda: 'id(timer_ringing) = false;'
+            - script.execute: disable_repeat
+            - media_player.stop:
+                id: external_media_player
+                announcement: true
+      - script.execute: timer_render

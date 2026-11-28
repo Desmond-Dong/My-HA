@@ -67,12 +67,19 @@ script:
             - lvgl.page.show: settings_page
       - lambda: |-
           static const char *titles[] = {
-            "Tab5 控制面板", "灯光", "空调", "媒体", "环境",
+            "", "灯光", "空调", "媒体", "环境",
             "时钟", "计时", "语音", "系统", "设置"
           };
           int p = id(page_num);
           if (p < 0 || p > 9) p = 0;
-          if (id(app_title_label) != nullptr) lv_label_set_text(id(app_title_label), titles[p]);
+          if (id(app_title_label) != nullptr) {
+            if (p == 0) {
+              // Home: live battery status instead of a static product name.
+              id(update_home_title)->execute();
+            } else {
+              lv_label_set_text(id(app_title_label), titles[p]);
+            }
+          }
           if (id(app_back_btn) != nullptr) {
             if (p == 0) lv_obj_set_hidden(id(app_back_btn), true);
             else lv_obj_set_hidden(id(app_back_btn), false);
@@ -256,3 +263,32 @@ script:
             - output.turn_off: backlight_output
             - lambda: 'id(screen_was_off) = true;'
             - lvgl.page.show: black_page
+
+  # Home page app-bar title: battery status (falls back to "USB 供电" when the
+  # Tab5 runs from the USB-C rail, i.e. voltage below 5 V - same rule the
+  # system page uses).
+  - id: update_home_title
+    then:
+      - lambda: |-
+          char buf[24];
+          float volt = id(battery_voltage).state;
+          float pct = id(battery_percent).state;
+          if (isnan(volt)) {
+            snprintf(buf, sizeof(buf), "电量 --%%");
+          } else if (volt < 5.0f) {
+            snprintf(buf, sizeof(buf), "USB 供电");
+          } else if (isnan(pct)) {
+            snprintf(buf, sizeof(buf), "电量 --%%");
+          } else {
+            snprintf(buf, sizeof(buf), "电量 %.0f%%", pct);
+          }
+          lv_label_set_text(id(app_title_label), buf);
+
+interval:
+  - interval: 10s
+    then:
+      - if:
+          condition:
+            lambda: 'return id(page_num) == 0;'
+          then:
+            - script.execute: update_home_title

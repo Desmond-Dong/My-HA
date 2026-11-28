@@ -4,8 +4,15 @@ The stock http_request component performs requests on the main event loop
 (see http_request.h: "The read helpers block the main event loop"), so a
 lyrics lookup to lrclib.net froze LVGL, the api connection, the camera
 loop and audio for seconds on every track change. This component moves
-the blocking I/O into its own task and delivers the response body (or an
-error) back on the main loop via on_result/on_error triggers.
+the blocking I/O into its own task, reads the response into a PSRAM
+buffer, picks the best matching syncedLyrics entry in place and fires
+on_result (no payload) or on_error (short message) on the main loop.
+
+The on_result automation reads lyrics_fetch.result_data()/result_size()
+and makes the pipeline's single heap allocation: one LRC-sized copy.
+Never fire a trigger carrying the 64 KB body - this build runs without
+CONFIG_SPIRAM_USE_MALLOC, so std::string lives on the internal heap and
+that burst aborted the device with std::bad_alloc (no exceptions -> abort).
 """
 
 import esphome.codegen as cg
@@ -23,7 +30,7 @@ CONF_URL = "url"
 lyrics_fetcher_ns = cg.esphome_ns.namespace("lyrics_fetcher")
 LyricsFetcher = lyrics_fetcher_ns.class_("LyricsFetcher", cg.Component)
 RequestAction = lyrics_fetcher_ns.class_("RequestAction", automation.Action)
-ResultTrigger = lyrics_fetcher_ns.class_("ResultTrigger", automation.Trigger.template(cg.std_string))
+ResultTrigger = lyrics_fetcher_ns.class_("ResultTrigger", automation.Trigger.template())
 ErrorTrigger = lyrics_fetcher_ns.class_("ErrorTrigger", automation.Trigger.template(cg.std_string))
 
 
@@ -50,7 +57,7 @@ async def to_code(config):
 
     for conf in config.get(CONF_ON_RESULT, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID])
-        await automation.build_automation(trigger, [(cg.std_string, "x")], conf)
+        await automation.build_automation(trigger, [], conf)
         cg.add(var.set_result_trigger(trigger))
 
     for conf in config.get(CONF_ON_ERROR, []):

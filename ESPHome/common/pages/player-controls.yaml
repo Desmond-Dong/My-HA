@@ -44,16 +44,44 @@ lvgl:
                   on_click:
                     - script.execute: open_now_playing
 
-        - label:
+        # ---------------- lyrics (under the cover) ----------------
+        # Reserved space on the media page: the synced line plus a dimmed
+        # preview of the next line. Shown when lrclib has lyrics for the
+        # track, hidden otherwise (see scripts-lyrics.yaml).
+        - obj:
+            id: lyrics_bar
             x: 56
-            y: 660
-            width: ${imageheight}
-            text: "点封面进入歌词全屏"
-            text_color: 0x3A4250
-            text_font: font_display
-            text_align: CENTER
+            y: 508
+            width: 544
+            height: 100
             bg_opa: TRANSP
             border_opa: TRANSP
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  id: lyrics_label
+                  x: 0
+                  y: 0
+                  width: 544
+                  text: ""
+                  text_color: 0xF2F4F8
+                  text_font: font_cjk_28
+                  long_mode: SCROLL_CIRCULAR
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+              - label:
+                  id: lyrics_next_label
+                  x: 0
+                  y: 46
+                  width: 544
+                  text: ""
+                  text_color: 0x5A6272
+                  text_font: font_cjk_28
+                  long_mode: SCROLL_CIRCULAR
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
 
         # ---------------- right column: metadata ----------------
         - label:

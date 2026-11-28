@@ -1,0 +1,501 @@
+# Runtime Home Assistant entity bindings
+#
+# Entity IDs are NOT hard-coded into the UI. The device exposes five text
+# entities ("目标...实体"), editable from the ESPHome device page in Home
+# Assistant. They start empty; fill in the entity_id of the light / climate /
+# weather / temperature / humidity you want the panel to drive. The values are
+# restored from flash and survive reboots.
+#
+# Both directions are runtime:
+#   - actions  (light.turn_on, climate.set_temperature, ...) read the text entity
+#   - state    subscriptions use api::global_api_server->subscribe_home_assistant_state()
+#     and re-subscribe when a text entity changes, so no rebuild is needed.
+#
+# HA only asks the device for its subscription list when the API client connects,
+# so an ID written while HA is already connected starts delivering state only on
+# the next connection. Fill in all five text entities, then press the device's
+# "应用实体绑定" button (button.apply_bindings_button) once to apply them together.
+text:
+  - platform: template
+    id: target_light_entity
+    name: "目标灯光实体 Light"
+    icon: mdi:lightbulb
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    min_length: 0
+    max_length: 64
+    mode: TEXT
+    on_value:
+      - script.execute: ha_sync_subscribe
+
+  - platform: template
+    id: target_climate_entity
+    name: "目标空调实体 Climate"
+    icon: mdi:air-conditioner
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    min_length: 0
+    max_length: 64
+    mode: TEXT
+    on_value:
+      - script.execute: ha_sync_subscribe
+
+  - platform: template
+    id: target_weather_entity
+    name: "目标天气实体 Weather"
+    icon: mdi:weather-partly-cloudy
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    min_length: 0
+    max_length: 64
+    mode: TEXT
+    on_value:
+      - script.execute: ha_sync_subscribe
+
+  - platform: template
+    id: target_temperature_entity
+    name: "室内温度实体 Temp"
+    icon: mdi:thermometer
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    min_length: 0
+    max_length: 64
+    mode: TEXT
+    on_value:
+      - script.execute: ha_sync_subscribe
+
+  - platform: template
+    id: target_humidity_entity
+    name: "室内湿度实体 Humidity"
+    icon: mdi:water-percent
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    min_length: 0
+    max_length: 64
+    mode: TEXT
+    on_value:
+      - script.execute: ha_sync_subscribe
+
+globals:
+  # Last entity ID actually subscribed. Guards against duplicate subscriptions
+  # and lets callbacks from an old ID become no-ops after a rebind.
+  - id: ha_sub_light_state
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_light_brightness
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_light_name
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_climate_temp
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_climate_state
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_weather_state
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_weather_temp
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_weather_humidity
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_weather_pressure
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_weather_wind
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_indoor_temp
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: ha_sub_indoor_humi
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  # True while the drop-down is being updated from HA. lv_dropdown_set_selected()
+  # fires LV_EVENT_VALUE_CHANGED, which would otherwise bounce the mode straight
+  # back to HA (and could loop when HA uses a different name, e.g. "auto").
+  - id: ac_sync_in_progress
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  # Cached values so the light / climate tiles and the page headers can be written
+  # from either callback without depending on each other's arrival order.
+  - id: ha_light_on
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: ha_light_pct
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: ha_ac_mode_text
+    type: std::string
+    restore_value: no
+    initial_value: '"--"'
+  - id: ha_ac_temp
+    type: float
+    restore_value: no
+    initial_value: "0.0"
+  - id: ha_indoor_temp
+    type: float
+    restore_value: no
+    initial_value: "-100.0"
+  - id: ha_indoor_humi
+    type: float
+    restore_value: no
+    initial_value: "-1.0"
+
+script:
+  # (Re)binds every HA subscription to the entity IDs currently in the text
+  # entities. Only IDs that changed are subscribed again; stale callbacks stay
+  # silent because they compare their captured ID with the live text value.
+  - id: ha_sync_subscribe
+    mode: restart
+    then:
+      - lambda: |-
+          auto *api = api::global_api_server;
+          if (api == nullptr) return;
+
+          const std::string light_id = id(target_light_entity).state;
+          const std::string climate_id = id(target_climate_entity).state;
+          const std::string weather_id = id(target_weather_entity).state;
+          const std::string temp_id = id(target_temperature_entity).state;
+          const std::string humi_id = id(target_humidity_entity).state;
+
+          // First-run feedback: the cards stay blank until something is bound.
+          if (light_id.empty() && id(light_main_label) != nullptr)
+            lv_label_set_text(id(light_main_label), "未绑定");
+          if (climate_id.empty() && id(ac_state_label) != nullptr)
+            lv_label_set_text(id(ac_state_label), "未绑定");
+          if (weather_id.empty() && id(weather_text_label) != nullptr)
+            lv_label_set_text(id(weather_text_label), "未绑定");
+
+          // ---- light: on/off state ----
+          if (!light_id.empty() && light_id != id(ha_sub_light_state)) {
+            id(ha_sub_light_state) = light_id;
+            api->subscribe_home_assistant_state(light_id, {}, [light_id](StringRef state) {
+              if (id(target_light_entity).state != light_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              const bool on = (s == "on");
+              const bool invalid = s.empty() || s == "unknown" || s == "unavailable";
+              id(ha_light_on) = on && !invalid;
+              if (id(light_btn) != nullptr) {
+                if (on) lv_obj_add_state(id(light_btn), LV_STATE_CHECKED);
+                else lv_obj_clear_state(id(light_btn), LV_STATE_CHECKED);
+                if (invalid) lv_obj_add_state(id(light_btn), LV_STATE_DISABLED);
+                else lv_obj_clear_state(id(light_btn), LV_STATE_DISABLED);
+              }
+              if (id(light_click_area) != nullptr) {
+                if (invalid) lv_obj_set_clickable(id(light_click_area), false);
+                else lv_obj_set_clickable(id(light_click_area), true);
+              }
+              if (id(light_icon_label) != nullptr) {
+                lv_label_set_text(id(light_icon_label), on ? "\U000F18DD" : "\U000F18DE");
+                lv_obj_set_style_text_color(id(light_icon_label),
+                    on ? lv_color_hex(0xF5C23B) : lv_color_hex(0x8A93A3), 0);
+              }
+              if (id(home_light_value) != nullptr) {
+                char buf[24];
+                if (invalid) snprintf(buf, sizeof(buf), "不可用");
+                else if (!on) snprintf(buf, sizeof(buf), "关");
+                else snprintf(buf, sizeof(buf), "开 %d%%", id(ha_light_pct));
+                lv_label_set_text(id(home_light_value), buf);
+              }
+            });
+          }
+
+          // ---- light: brightness attribute ----
+          if (!light_id.empty() && light_id != id(ha_sub_light_brightness)) {
+            id(ha_sub_light_brightness) = light_id;
+            api->subscribe_home_assistant_state(light_id, std::string("brightness"), [light_id](StringRef state) {
+              if (id(target_light_entity).state != light_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              const bool invalid = s.empty() || s == "unknown" || s == "unavailable" || s == "None";
+              int v = invalid ? 0 : atoi(s.c_str());
+              if (v < 0) v = 0;
+              if (v > 255) v = 255;
+              id(ha_light_pct) = v * 100 / 255;
+              if (id(light_slider) != nullptr) lv_slider_set_value(id(light_slider), v, LV_ANIM_OFF);
+              if (id(light_bright_label) != nullptr) {
+                char buf[24];
+                if (invalid) snprintf(buf, sizeof(buf), "关");
+                else snprintf(buf, sizeof(buf), "%d %%", v * 100 / 255);
+                lv_label_set_text(id(light_bright_label), buf);
+              }
+              if (id(light_page_percent) != nullptr) {
+                char buf[16];
+                snprintf(buf, sizeof(buf), "%d%%", v * 100 / 255);
+                lv_label_set_text(id(light_page_percent), buf);
+              }
+              if (id(home_light_value) != nullptr) {
+                char buf[24];
+                if (invalid) snprintf(buf, sizeof(buf), "不可用");
+                else if (!id(ha_light_on)) snprintf(buf, sizeof(buf), "关");
+                else snprintf(buf, sizeof(buf), "开 %d%%", v * 100 / 255);
+                lv_label_set_text(id(home_light_value), buf);
+              }
+            });
+          }
+
+          // ---- light: friendly name ----
+          if (!light_id.empty() && light_id != id(ha_sub_light_name)) {
+            id(ha_sub_light_name) = light_id;
+            api->subscribe_home_assistant_state(light_id, std::string("friendly_name"), [light_id](StringRef state) {
+              if (id(target_light_entity).state != light_id) return;
+              if (id(light_main_label) != nullptr) lv_label_set_text(id(light_main_label), state.str().c_str());
+            });
+          }
+
+          // ---- climate: target temperature attribute ----
+          if (!climate_id.empty() && climate_id != id(ha_sub_climate_temp)) {
+            id(ha_sub_climate_temp) = climate_id;
+            api->subscribe_home_assistant_state(climate_id, std::string("temperature"), [climate_id](StringRef state) {
+              if (id(target_climate_entity).state != climate_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              if (s.empty() || s == "unknown" || s == "unavailable") return;
+              const float t = atof(s.c_str());
+              if (t <= 0.0f) return;
+              id(ha_ac_temp) = t;
+              if (id(temp_spin_box) != nullptr) lv_spinbox_set_value(id(temp_spin_box), (int32_t) lroundf(t * 10.0f));
+              if (id(ac_arc) != nullptr) lv_arc_set_value(id(ac_arc), (int32_t) lroundf(t * 10.0f));
+              if (id(ac_temp_label) != nullptr) {
+                char buf[24];
+                snprintf(buf, sizeof(buf), "%.1f °C", t);
+                lv_label_set_text(id(ac_temp_label), buf);
+              }
+              if (id(home_ac_value) != nullptr) {
+                char buf[32];
+                snprintf(buf, sizeof(buf), "%s %.0f°C", id(ha_ac_mode_text).c_str(), t);
+                lv_label_set_text(id(home_ac_value), buf);
+              }
+            });
+          }
+
+          // ---- climate: hvac mode state ----
+          if (!climate_id.empty() && climate_id != id(ha_sub_climate_state)) {
+            id(ha_sub_climate_state) = climate_id;
+            api->subscribe_home_assistant_state(climate_id, {}, [climate_id](StringRef state) {
+              if (id(target_climate_entity).state != climate_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              int idx = 5;
+              const char *disp = "关";
+              if (s == "heat_cool" || s == "auto") { idx = 0; disp = "制冷制热"; }
+              else if (s == "heat") { idx = 1; disp = "制热"; }
+              else if (s == "cool") { idx = 2; disp = "制冷"; }
+              else if (s == "dry") { idx = 3; disp = "除湿"; }
+              else if (s == "fan_only") { idx = 4; disp = "仅风扇"; }
+              else if (s == "off") { idx = 5; disp = "关闭"; }
+              else return;
+              if (id(ac_mode_dd) != nullptr) {
+                id(ac_sync_in_progress) = true;
+                lv_dropdown_set_selected(id(ac_mode_dd).obj, idx);
+                id(ac_sync_in_progress) = false;
+              }
+              if (id(ac_state_label) != nullptr) lv_label_set_text(id(ac_state_label), disp);
+              id(ha_ac_mode_text) = disp;
+              id(update_arc_color)->execute(idx);
+              if (id(home_ac_value) != nullptr) {
+                char buf[32];
+                if (id(ha_ac_temp) > 0.0f)
+                  snprintf(buf, sizeof(buf), "%s %.0f°C", disp, id(ha_ac_temp));
+                else
+                  snprintf(buf, sizeof(buf), "%s", disp);
+                lv_label_set_text(id(home_ac_value), buf);
+              }
+            });
+          }
+
+          // ---- weather: condition state ----
+          if (!weather_id.empty() && weather_id != id(ha_sub_weather_state)) {
+            id(ha_sub_weather_state) = weather_id;
+            api->subscribe_home_assistant_state(weather_id, {}, [weather_id](StringRef state) {
+              if (id(target_weather_entity).state != weather_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              const char *icon = "\U000F0599";
+              const char *text = "晴";
+              if (s == "partlycloudy") { icon = "\U000F0595"; text = "多云"; }
+              else if (s == "cloudy") { icon = "\U000F0590"; text = "阴"; }
+              else if (s == "rainy") { icon = "\U000F0596"; text = "小雨"; }
+              else if (s == "pouring") { icon = "\U000F0597"; text = "大雨"; }
+              else if (s == "snowy" || s == "snowy-rainy") { icon = "\U000F0598"; text = "雪"; }
+              else if (s == "fog") { icon = "\U000F0591"; text = "雾"; }
+              else if (s == "windy" || s == "windy-variant") { icon = "\U000F059D"; text = "大风"; }
+              else if (s == "lightning") { icon = "\U000F0593"; text = "雷雨"; }
+              else if (s == "lightning-rainy") { icon = "\U000F0593"; text = "雷阵雨"; }
+              else if (s == "hail") { icon = "\U000F0592"; text = "冰雹"; }
+              else if (s == "clear-night") { icon = "\U000F0594"; text = "晴夜"; }
+              else if (s.empty() || s == "unknown" || s == "unavailable") { text = "--"; }
+              else { text = s.c_str(); }
+              if (id(weather_icon_label) != nullptr) lv_label_set_text(id(weather_icon_label), icon);
+              if (id(weather_text_label) != nullptr) lv_label_set_text(id(weather_text_label), text);
+              if (id(env_weather_icon) != nullptr) lv_label_set_text(id(env_weather_icon), icon);
+              if (id(env_weather_text) != nullptr) lv_label_set_text(id(env_weather_text), text);
+            });
+          }
+
+          // ---- weather: outdoor temperature attribute ----
+          if (!weather_id.empty() && weather_id != id(ha_sub_weather_temp)) {
+            id(ha_sub_weather_temp) = weather_id;
+            api->subscribe_home_assistant_state(weather_id, std::string("temperature"), [weather_id](StringRef state) {
+              if (id(target_weather_entity).state != weather_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              char buf[16];
+              if (s.empty() || s == "unknown" || s == "unavailable") snprintf(buf, sizeof(buf), "--");
+              else snprintf(buf, sizeof(buf), "%.0f°C", atof(s.c_str()));
+              if (id(weather_temp_label) != nullptr) lv_label_set_text(id(weather_temp_label), buf);
+              if (id(env_weather_temp) != nullptr) lv_label_set_text(id(env_weather_temp), buf);
+            });
+          }
+
+          // ---- weather: humidity / pressure / wind attributes ----
+          if (!weather_id.empty() && weather_id != id(ha_sub_weather_humidity)) {
+            id(ha_sub_weather_humidity) = weather_id;
+            api->subscribe_home_assistant_state(weather_id, std::string("humidity"), [weather_id](StringRef state) {
+              if (id(target_weather_entity).state != weather_id) return;
+              const std::string s = state.str();
+              char buf[16];
+              if (s.empty() || s == "unknown" || s == "unavailable" || s == "None")
+                snprintf(buf, sizeof(buf), "--");
+              else snprintf(buf, sizeof(buf), "%s %%", s.c_str());
+              if (id(env_weather_humidity) != nullptr) lv_label_set_text(id(env_weather_humidity), buf);
+            });
+          }
+          if (!weather_id.empty() && weather_id != id(ha_sub_weather_pressure)) {
+            id(ha_sub_weather_pressure) = weather_id;
+            api->subscribe_home_assistant_state(weather_id, std::string("pressure"), [weather_id](StringRef state) {
+              if (id(target_weather_entity).state != weather_id) return;
+              const std::string s = state.str();
+              char buf[20];
+              if (s.empty() || s == "unknown" || s == "unavailable" || s == "None")
+                snprintf(buf, sizeof(buf), "--");
+              else snprintf(buf, sizeof(buf), "%.0f hPa", atof(s.c_str()));
+              if (id(env_weather_pressure) != nullptr) lv_label_set_text(id(env_weather_pressure), buf);
+            });
+          }
+          if (!weather_id.empty() && weather_id != id(ha_sub_weather_wind)) {
+            id(ha_sub_weather_wind) = weather_id;
+            api->subscribe_home_assistant_state(weather_id, std::string("wind_speed"), [weather_id](StringRef state) {
+              if (id(target_weather_entity).state != weather_id) return;
+              const std::string s = state.str();
+              char buf[20];
+              if (s.empty() || s == "unknown" || s == "unavailable" || s == "None")
+                snprintf(buf, sizeof(buf), "--");
+              else snprintf(buf, sizeof(buf), "%.1f km/h", atof(s.c_str()));
+              if (id(env_weather_wind) != nullptr) lv_label_set_text(id(env_weather_wind), buf);
+            });
+          }
+
+          // ---- indoor temperature ----
+          if (!temp_id.empty() && temp_id != id(ha_sub_indoor_temp)) {
+            id(ha_sub_indoor_temp) = temp_id;
+            api->subscribe_home_assistant_state(temp_id, {}, [temp_id](StringRef state) {
+              if (id(target_temperature_entity).state != temp_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              char buf[20];
+              if (s.empty() || s == "unknown" || s == "unavailable") snprintf(buf, sizeof(buf), "--");
+              else {
+                const float t = atof(s.c_str());
+                id(ha_indoor_temp) = t;
+                snprintf(buf, sizeof(buf), "%.1f °C", t);
+              }
+              if (id(env_temp_big) != nullptr) lv_label_set_text(id(env_temp_big), buf);
+              if (id(ac_room_temp_label) != nullptr) lv_label_set_text(id(ac_room_temp_label), buf);
+              if (id(home_temp_value) != nullptr) {
+                char small[16];
+                if (s.empty() || s == "unknown" || s == "unavailable") snprintf(small, sizeof(small), "--");
+                else snprintf(small, sizeof(small), "%.1f°", atof(s.c_str()));
+                lv_label_set_text(id(home_temp_value), small);
+              }
+              // Comfort verdict needs both values; recomputed in both callbacks.
+              if (id(env_comfort_label) != nullptr) {
+                const char *comfort = "—";
+                if (id(ha_indoor_temp) > -50.0f && id(ha_indoor_humi) >= 0.0f) {
+                  const float t = id(ha_indoor_temp);
+                  const float h = id(ha_indoor_humi);
+                  if (t >= 20.0f && t <= 26.0f && h >= 40.0f && h <= 60.0f) comfort = "舒适";
+                  else if (h < 40.0f) comfort = "偏干燥";
+                  else if (h > 60.0f) comfort = "偏潮湿";
+                  else if (t < 20.0f) comfort = "偏凉";
+                  else comfort = "偏热";
+                }
+                lv_label_set_text(id(env_comfort_label), comfort);
+              }
+            });
+          }
+
+          // ---- indoor humidity ----
+          if (!humi_id.empty() && humi_id != id(ha_sub_indoor_humi)) {
+            id(ha_sub_indoor_humi) = humi_id;
+            api->subscribe_home_assistant_state(humi_id, {}, [humi_id](StringRef state) {
+              if (id(target_humidity_entity).state != humi_id) return;
+              const std::string s = state.str();  // StringRef::c_str() is nullptr when empty
+              char buf[20];
+              if (s.empty() || s == "unknown" || s == "unavailable") snprintf(buf, sizeof(buf), "--");
+              else {
+                const float h = atof(s.c_str());
+                id(ha_indoor_humi) = h;
+                snprintf(buf, sizeof(buf), "%.1f %%", h);
+              }
+              if (id(env_humi_big) != nullptr) lv_label_set_text(id(env_humi_big), buf);
+              if (id(home_humi_value) != nullptr) {
+                char small[16];
+                if (s.empty() || s == "unknown" || s == "unavailable") snprintf(small, sizeof(small), "--");
+                else snprintf(small, sizeof(small), "%.0f%%", atof(s.c_str()));
+                lv_label_set_text(id(home_humi_value), small);
+              }
+              if (id(env_comfort_label) != nullptr) {
+                const char *comfort = "—";
+                if (id(ha_indoor_temp) > -50.0f && id(ha_indoor_humi) >= 0.0f) {
+                  const float t = id(ha_indoor_temp);
+                  const float h = id(ha_indoor_humi);
+                  if (t >= 20.0f && t <= 26.0f && h >= 40.0f && h <= 60.0f) comfort = "舒适";
+                  else if (h < 40.0f) comfort = "偏干燥";
+                  else if (h > 60.0f) comfort = "偏潮湿";
+                  else if (t < 20.0f) comfort = "偏凉";
+                  else comfort = "偏热";
+                }
+                lv_label_set_text(id(env_comfort_label), comfort);
+              }
+            });
+          }
+
+# Press this once after editing the entity IDs above. It commits the text values
+# to flash (TemplateText::control() only queues them) and reboots so HA re-reads
+# the subscription list on the next connection.
+button:
+  - platform: template
+    id: apply_bindings_button
+    name: "应用实体绑定 Apply Bindings"
+    icon: mdi:content-save-check
+    entity_category: config
+    on_press:
+      - lambda: |-
+          ESP_LOGI("ha_sync", "Applying entity bindings, rebooting");
+          global_preferences->sync();
+          App.safe_reboot();

@@ -1,0 +1,157 @@
+# Voice page: tap-to-talk entry for the Home Assistant voice assistant.
+#
+# The assistant itself is configured in tab5-minimal.yaml (voice_assistant: va).
+# This page only starts/stops it and mirrors the pipeline state.
+lvgl:
+  pages:
+    - id: voice_page
+      scrollable: false
+      bg_color: 0x0B0E11
+      widgets:
+        # ---- left: big mic ----
+        - obj:
+            x: 40
+            y: 88
+            width: 760
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - button:
+                  id: va_mic_btn
+                  align: TOP_MID
+                  y: 72
+                  width: 230
+                  height: 230
+                  radius: 999
+                  bg_color: 0x222833
+                  bg_opa: COVER
+                  border_width: 2
+                  border_color: 0xFFB454
+                  border_opa: COVER
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x2C3442
+                    bg_opa: COVER
+                  on_click:
+                    - if:
+                        condition:
+                          voice_assistant.is_running:
+                        then:
+                          - voice_assistant.stop:
+                              id: va
+                        else:
+                          - voice_assistant.start:
+                              id: va
+                  widgets:
+                    - label:
+                        id: va_icon_label
+                        align: CENTER
+                        text: "\U000F036C"
+                        text_color: 0xF2F4F8
+                        text_font: extra_icon_64
+
+              - label:
+                  id: va_state_label
+                  align: TOP_MID
+                  y: 336
+                  width: 700
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text_align: CENTER
+                  text: "点一下开始说话"
+
+              - label:
+                  align: TOP_MID
+                  y: 390
+                  width: 660
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text_align: CENTER
+                  long_mode: WRAP
+                  text: "也可以直接说唤醒词, 然后说出你的指令"
+
+              - label:
+                  align: BOTTOM_MID
+                  y: -40
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  text: "语音经由 Home Assistant 处理"
+
+        # ---- right: info ----
+        - obj:
+            x: 840
+            y: 88
+            width: 400
+            height: 592
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 28
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "语音助手"
+
+              - label:
+                  x: 32
+                  y: 84
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "唤醒词"
+              - label:
+                  x: 32
+                  y: 120
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "Okay Nabu"
+
+              - obj:
+                  x: 32
+                  y: 172
+                  width: 336
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 196
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "麦克风"
+              - label:
+                  x: 32
+                  y: 232
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "ES7210 双麦阵列"
+
+              - obj:
+                  x: 32
+                  y: 288
+                  width: 336
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 312
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "输出"
+              - label:
+                  x: 32
+                  y: 348
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "ES8388 扬声器"
+
+              - label:
+                  x: 32
+                  y: 470
+                  width: 336
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  long_mode: WRAP
+                  text: "回答播放时会自动压低音乐音量"

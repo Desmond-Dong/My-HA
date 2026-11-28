@@ -52,31 +52,6 @@ lvgl:
                   text_align: CENTER
 
         - obj:
-            id: lyrics_bar
-            align: BOTTOM_MID
-            y: -176
-            width: 680
-            height: 40
-            bg_color: 0x10141A
-            bg_opa: 90%
-            border_color: 0x232A35
-            border_width: 1
-            radius: 20
-            pad_all: 0
-            scrollable: false
-            hidden: true
-            widgets:
-              - label:
-                  id: lyrics_label
-                  align: CENTER
-                  width: 656
-                  text: ""
-                  text_color: 0x8A93A3
-                  text_font: font_cjk_28
-                  long_mode: SCROLL_CIRCULAR
-                  text_align: CENTER
-
-        - obj:
             id: volume_feedback_box
             align: CENTER
             width: 126

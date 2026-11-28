@@ -1,0 +1,123 @@
+# LVGL shell: screen tint overlay + shared app bar
+#
+# There is no side rail and no bottom dock any more. The home page is a launcher
+# grid; every sub page gets its title and back button from this top-layer bar, so
+# the page layouts themselves start at y=88 and do not repeat navigation chrome.
+lvgl:
+  top_layer:
+    widgets:
+      # Full-screen tint used by the RGB "Screen Light" entity (see screen_light_*
+      # template outputs in tab5-minimal.yaml). Must keep this id.
+      - obj:
+          id: screen_light_overlay
+          width: 1280
+          height: 720
+          bg_opa: COVER
+          bg_color: 0x000000
+          hidden: true
+          clickable: false
+
+      # App bar: back button + page title on the left, status icons on the right.
+      # Shown on every page; the back button is hidden on the home page.
+      - obj:
+          id: app_bar
+          align: TOP_MID
+          width: 1280
+          height: 72
+          pad_left: 32
+          pad_right: 32
+          pad_top: 10
+          pad_bottom: 0
+          bg_opa: TRANSP
+          border_opa: TRANSP
+          scrollable: false
+          layout:
+            type: FLEX
+            flex_flow: ROW
+            flex_align_main: SPACE_BETWEEN
+            flex_align_cross: CENTER
+          widgets:
+            - obj:
+                width: 660
+                height: 56
+                pad_all: 0
+                bg_opa: TRANSP
+                border_opa: TRANSP
+                scrollable: false
+                layout:
+                  type: FLEX
+                  flex_flow: ROW
+                  flex_align_main: START
+                  flex_align_cross: CENTER
+                  pad_column: 16
+                widgets:
+                  - button:
+                      id: app_back_btn
+                      styles: icon_btn
+                      width: 56
+                      height: 56
+                      hidden: true
+                      on_click:
+                        - script.execute: nav_back
+                      widgets:
+                        - label:
+                            align: CENTER
+                            text: "\U000F0141" # mdi:chevron-left
+                            text_font: extra_icon
+                            text_color: 0xF2F4F8
+
+                  - label:
+                      id: app_title_label
+                      # Set by render_page: battery status on the home page,
+                      # page titles everywhere else.
+                      text: ""
+                      text_font: font_cjk_28
+                      text_color: 0xF2F4F8
+
+            - obj:
+                height: 56
+                pad_all: 0
+                bg_opa: TRANSP
+                border_opa: TRANSP
+                scrollable: false
+                layout:
+                  type: FLEX
+                  flex_flow: ROW
+                  flex_align_main: END
+                  flex_align_cross: CENTER
+                  pad_column: 18
+                widgets:
+                  # Global shortcut: settings are reachable from every page.
+                  - button:
+                      id: app_settings_btn
+                      styles: icon_btn
+                      width: 52
+                      height: 52
+                      on_click:
+                        - script.execute:
+                            id: nav_go
+                            page: 9
+                      widgets:
+                        - label:
+                            align: CENTER
+                            text: "\U000F0493" # mdi:cog
+                            text_font: extra_icon
+                            text_color: 0x8A93A3
+
+                  - label:
+                      id: pwr_bat_icon_label
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F06A5" # mdi:power-plug (USB-C, no battery)
+                  - label:
+                      id: wifi_icon_label
+                      hidden: true
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F05A9" # mdi:wifi
+                  - label:
+                      id: api_icon_label
+                      hidden: true
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F109B" # mdi:ha-api

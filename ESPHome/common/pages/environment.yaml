@@ -1,0 +1,188 @@
+# Environment page: indoor temperature / humidity (with a comfort verdict) and the
+# outdoor weather card with humidity, pressure and wind.
+#
+# Indoor values come from the "室内温度实体 / 室内湿度实体" text entities and the
+# weather card from "目标天气实体" (all in scripts-ha-sync.yaml).
+lvgl:
+  pages:
+    - id: environment_page
+      scrollable: false
+      bg_color: 0x0B0E11
+      widgets:
+        # ---- indoor temperature ----
+        - obj:
+            x: 40
+            y: 88
+            width: 580
+            height: 280
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 30
+                  text_font: extra_icon
+                  text_color: 0xFFB454
+                  text: "\U000F050F"
+              - label:
+                  x: 96
+                  y: 40
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "室内温度"
+              - label:
+                  id: env_temp_big
+                  x: 32
+                  y: 104
+                  text_font: montserrat_96
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+        # ---- indoor humidity ----
+        - obj:
+            x: 660
+            y: 88
+            width: 580
+            height: 280
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 30
+                  text_font: extra_icon
+                  text_color: 0x4CC2FF
+                  text: "\U000F058E"
+              - label:
+                  x: 96
+                  y: 40
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "室内湿度"
+              - label:
+                  id: env_humi_big
+                  x: 32
+                  y: 104
+                  text_font: montserrat_96
+                  text_color: 0xF2F4F8
+                  text: "--"
+              - label:
+                  id: env_comfort_label
+                  align: BOTTOM_RIGHT
+                  x: -32
+                  y: -30
+                  text_font: font_cjk_28
+                  text_color: 0xFFB454
+                  text: "—"
+
+        # ---- outdoor weather ----
+        - obj:
+            x: 40
+            y: 392
+            width: 1200
+            height: 288
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 36
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "室外天气"
+              - label:
+                  id: env_weather_icon
+                  x: 40
+                  y: 66
+                  text_font: font_mdi_weather
+                  text_color: 0xFFB454
+                  text: "\U000F0599"
+              - label:
+                  id: env_weather_text
+                  x: 170
+                  y: 74
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+              - label:
+                  id: env_weather_temp
+                  x: 170
+                  y: 116
+                  text_font: montserrat_48
+                  text_color: 0x8A93A3
+                  text: "--"
+              - label:
+                  x: 40
+                  y: 214
+                  width: 540
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  long_mode: WRAP
+                  text: "数值来自 Home Assistant 天气实体的属性"
+
+              - obj:
+                  x: 660
+                  y: 40
+                  width: 1
+                  height: 208
+                  styles: row_divider
+
+              # humidity / pressure / wind
+              - label:
+                  x: 700
+                  y: 36
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "湿度"
+              - label:
+                  id: env_weather_humidity
+                  align: TOP_RIGHT
+                  x: -36
+                  y: 36
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 700
+                  y: 84
+                  width: 464
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 700
+                  y: 100
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "气压"
+              - label:
+                  id: env_weather_pressure
+                  align: TOP_RIGHT
+                  x: -36
+                  y: 100
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 700
+                  y: 148
+                  width: 464
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 700
+                  y: 164
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "风速"
+              - label:
+                  id: env_weather_wind
+                  align: TOP_RIGHT
+                  x: -36
+                  y: 164
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"

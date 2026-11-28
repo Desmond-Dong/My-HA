@@ -1,0 +1,247 @@
+# System page: diagnostics (network, uptime, chip temp, battery, camera) + restart.
+#
+# settings_ip_label / settings_uptime_label / settings_temp_label are filled by
+# on_value hooks in tab5-minimal.yaml; the rest is refreshed by the interval below.
+lvgl:
+  pages:
+    - id: system_page
+      scrollable: false
+      bg_color: 0x0B0E11
+      widgets:
+        # ---- left: network + runtime ----
+        - obj:
+            x: 40
+            y: 88
+            width: 580
+            height: 388
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "网络与运行"
+              - obj:
+                  x: 32
+                  y: 74
+                  width: 516
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 100
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "IP 地址"
+              - label:
+                  id: settings_ip_label
+                  x: 32
+                  y: 138
+                  width: 516
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  long_mode: SCROLL_CIRCULAR
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 196
+                  width: 516
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 220
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "运行时间"
+              - label:
+                  id: settings_uptime_label
+                  x: 32
+                  y: 258
+                  width: 516
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 312
+                  width: 516
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 332
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "芯片温度"
+              - label:
+                  id: settings_temp_label
+                  align: RIGHT_MID
+                  x: -32
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+        # ---- right: power + camera ----
+        - obj:
+            x: 660
+            y: 88
+            width: 580
+            height: 388
+            styles: card
+            pad_all: 0
+            widgets:
+              - label:
+                  x: 32
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "电源与相机"
+              - obj:
+                  x: 32
+                  y: 74
+                  width: 516
+                  height: 1
+                  styles: row_divider
+
+              - label:
+                  x: 32
+                  y: 100
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "电量"
+              - label:
+                  id: sys_battery_label
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 96
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 158
+                  width: 516
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 184
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "WiFi 信号"
+              - label:
+                  id: sys_wifi_label
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 180
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 242
+                  width: 516
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 268
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "相机帧 / 失败"
+              - label:
+                  id: sys_cam_label
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 264
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - label:
+                  x: 32
+                  y: 330
+                  width: 516
+                  text_font: font_cjk_28
+                  text_color: 0x3A4250
+                  long_mode: WRAP
+                  text: "计数器每 5 秒刷新一次"
+
+        # ---- restart ----
+        - button:
+            id: settings_restart_btn
+            x: 40
+            y: 500
+            width: 1200
+            height: 108
+            radius: 26
+            bg_color: 0x241A1A
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x4A2A2A
+            border_opa: COVER
+            shadow_width: 0
+            pressed:
+              bg_color: 0x3A2222
+              bg_opa: COVER
+            on_click:
+              - button.press: restart_button
+            widgets:
+              - label:
+                  x: 40
+                  y: 26
+                  text_font: font_cjk_28
+                  text_color: 0xFF8A8A
+                  text: "重启设备"
+              - label:
+                  x: 40
+                  y: 62
+                  text_font: font_cjk_28
+                  text_color: 0x8A6A6A
+                  text: "重启后需要几秒重新连接 Home Assistant"
+
+# Live diagnostics: battery %, WiFi RSSI, camera pipeline counters.
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          char buf[64];
+          if (id(sys_battery_label) != nullptr) {
+            if (id(battery_voltage).state < 5.0f) {
+              lv_label_set_text(id(sys_battery_label), "USB");
+            } else {
+              snprintf(buf, sizeof(buf), "%.0f %%", id(battery_percent).state);
+              lv_label_set_text(id(sys_battery_label), buf);
+            }
+          }
+          if (id(sys_wifi_label) != nullptr) {
+            const float rssi = id(wifi_signal_strength).state;
+            if (isnan(rssi)) {
+              lv_label_set_text(id(sys_wifi_label), "--");
+            } else {
+              snprintf(buf, sizeof(buf), "%.0f dBm", rssi);
+              lv_label_set_text(id(sys_wifi_label), buf);
+            }
+          }
+          if (id(sys_cam_label) != nullptr) {
+            snprintf(buf, sizeof(buf), "%.0f / %.0f",
+                     id(cam_frames).state, id(cam_failures).state);
+            lv_label_set_text(id(sys_cam_label), buf);
+          }
+          // Home tile summary: battery when on battery, "USB" otherwise.
+          if (id(home_sys_value) != nullptr) {
+            if (id(battery_voltage).state < 5.0f) {
+              lv_label_set_text(id(home_sys_value), "USB 供电");
+            } else {
+              snprintf(buf, sizeof(buf), "电量 %.0f%%", id(battery_percent).state);
+              lv_label_set_text(id(home_sys_value), buf);
+            }
+          }

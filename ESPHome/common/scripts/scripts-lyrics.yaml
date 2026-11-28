@@ -1,61 +1,36 @@
 # Lyrics Scripts: Fetch from LRCLIB via lyrics_fetcher (dedicated task) and
-# sync with playback progress. The old inline http_request blocked the main
-# event loop for seconds on every track change (TLS handshake), freezing the
-# screen, api, camera and audio - on_result/on_error here run on the main
-# loop only after the task finished the blocking I/O.
+# sync with playback progress. The fetcher reads the response into a PSRAM
+# buffer, picks the best matching syncedLyrics entry in place and fires
+# on_result on the main loop; the lambda below then makes the pipeline's
+# single heap allocation (the winning LRC into lyrics_raw_lrc). The old
+# design fired the trigger with the whole 64 KB body and parsed it with
+# ArduinoJson on the main loop - this build runs without
+# CONFIG_SPIRAM_USE_MALLOC, so that burst aborted the device with
+# std::bad_alloc (exceptions disabled -> abort()).
 lyrics_fetcher:
   id: lyrics_fetch
   on_result:
     - lambda: |-
-        if (x.empty()) {
-          ESP_LOGW("lyrics", "fetch returned empty body");
+        if (id(lyrics_fetch).result_size() == 0)
           return;
-        }
-        JsonDocument doc = json::parse_json(x);
-        JsonArray array = doc.as<JsonArray>();
-        if (array.isNull()) {
-          ESP_LOGW("lyrics", "fetch result was not a JSON array");
-          return;
-        }
-        // Track duration comes from the sendspin track_duration sensor (ms);
-        // state is NAN until the server publishes metadata for the first time.
-        float track_duration = id(sendspin_track_duration).state;
-        uint32_t duration_ms =
-            (isnan(track_duration) || track_duration < 0.0f) ? 0 : (uint32_t) track_duration;
-        const char* best_synced = nullptr;
-        float best_delta = 1e9f;
-        for (JsonObject item : array) {
-          const char* synced = item["syncedLyrics"];
-          if (synced == nullptr || synced[0] == '\0') continue;
-          if (duration_ms > 0) {
-            float dur = item["duration"] | 0.0f;
-            if (dur > 0) {
-              float delta = fabsf(dur * 1000.0f - (float) duration_ms);
-              if (delta < best_delta) {
-                best_delta = delta;
-                best_synced = synced;
-              }
-              continue;
-            }
-          }
-          best_synced = synced;
-          break;
-        }
-        if (best_synced != nullptr) {
-          id(lyrics_raw_lrc) = best_synced;
-          id(lyrics_has_lyrics) = true;
-          id(lyrics_current_index) = -1;
-          lv_obj_set_hidden(id(lyrics_bar), false);
-          id(lyrics_loop)->execute();
-          ESP_LOGI("lyrics", "lyrics found (%u bytes)", (unsigned) strnlen(best_synced, 8192));
-        } else {
-          ESP_LOGW("lyrics", "no sync lyrics in lrclib response (%u items)", (unsigned) array.size());
-        }
+        id(lyrics_raw_lrc).assign(id(lyrics_fetch).result_data(), id(lyrics_fetch).result_size());
+        id(lyrics_has_lyrics) = true;
+        id(lyrics_current_index) = -1;
+        lv_obj_set_hidden(id(lyrics_bar), false);
+        id(lyrics_loop)->execute();
   on_error:
     - logger.log:
         level: WARN
         format: "lyrics fetch failed: %s"
         args: [ 'x.c_str()' ]
+
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          // Keep the expected track duration fresh while a fetch is in
+          // flight; selection runs on the main loop when the response lands.
+          id(lyrics_fetch).set_track_duration_ms(id(sendspin_track_duration).state);
 
 script:
   - id: fetch_lyrics
@@ -77,6 +52,7 @@ script:
                 id(lyrics_raw_lrc).clear();
                 lv_obj_set_hidden(id(lyrics_bar), true);
                 lv_label_set_text(id(lyrics_label), "");
+                lv_label_set_text(id(lyrics_next_label), "");
             - lyrics_fetcher.request:
                 id: lyrics_fetch
                 url: !lambda |-
@@ -132,34 +108,36 @@ script:
           }
           if (best_index == id(lyrics_current_index)) return;
           id(lyrics_current_index) = best_index;
-          if (best_index < 0) {
-            lv_label_set_text(id(lyrics_label), "");
-            return;
-          }
-          int line_num = 0;
-          size_t p2 = 0;
-          while (p2 < lrc.size()) {
-            size_t bs2 = lrc.find('[', p2);
-            if (bs2 == std::string::npos) break;
-            size_t be2 = lrc.find(']', bs2);
-            if (be2 == std::string::npos) break;
-            size_t le2 = lrc.find('\n', be2);
-            if (le2 == std::string::npos) le2 = lrc.size();
-            if (line_num == best_index) {
-              std::string text = lrc.substr(be2 + 1, le2 - be2 - 1);
-              size_t start = text.find_first_not_of(" \t\r\n");
-              if (start != std::string::npos) {
-                size_t end = text.find_last_not_of(" \t\r\n");
-                text = text.substr(start, end - start + 1);
-              } else {
-                text.clear();
+          std::string cur;
+          std::string next;
+          if (best_index >= 0) {
+            int line_num = 0;
+            size_t p2 = 0;
+            while (p2 < lrc.size()) {
+              size_t bs2 = lrc.find('[', p2);
+              if (bs2 == std::string::npos) break;
+              size_t be2 = lrc.find(']', bs2);
+              if (be2 == std::string::npos) break;
+              size_t le2 = lrc.find('\n', be2);
+              if (le2 == std::string::npos) le2 = lrc.size();
+              if (line_num == best_index || line_num == best_index + 1) {
+                std::string text = lrc.substr(be2 + 1, le2 - be2 - 1);
+                size_t start = text.find_first_not_of(" \t\r\n");
+                if (start != std::string::npos) {
+                  size_t end = text.find_last_not_of(" \t\r\n");
+                  text = text.substr(start, end - start + 1);
+                } else {
+                  text.clear();
+                }
+                if (line_num == best_index) cur = text; else next = text;
+                if (line_num > best_index) break;
               }
-              lv_label_set_text(id(lyrics_label), text.c_str());
-              break;
+              line_num++;
+              p2 = le2 + 1;
             }
-            line_num++;
-            p2 = le2 + 1;
           }
+          lv_label_set_text(id(lyrics_label), cur.c_str());
+          lv_label_set_text(id(lyrics_next_label), next.c_str());
 
   - id: lyrics_loop
     mode: restart
@@ -181,3 +159,4 @@ script:
           id(lyrics_last_artist).clear();
           lv_obj_set_hidden(id(lyrics_bar), true);
           lv_label_set_text(id(lyrics_label), "");
+          lv_label_set_text(id(lyrics_next_label), "");

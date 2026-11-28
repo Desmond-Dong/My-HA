@@ -1,0 +1,106 @@
+# Gravity based screen orientation.
+#
+# The BMI270 is already configured (`motion: platform: bmi270` further down in
+# tab5-minimal.yaml), so this file only adds an orientation sensor plus the
+# logic that flips LVGL between the two landscape rotations.
+#
+# Why only two orientations: every page is laid out with absolute pixel
+# positions for a 1280x720 screen, so a portrait (720x1280) display would clip
+# the right hand side of every page. Landscape 90 and landscape 270 have the
+# same logical resolution - only the physical image is flipped - so they can be
+# swapped at runtime for free. Portrait poses are ignored and the last landscape
+# orientation is kept.
+#
+# Quadrant -> angle. `motion: type: orientation` reports 0..3 in 90 degree
+# steps around the chip's Z axis; the two landscape poses are always two
+# quadrants apart (q and q+2), the other two are portrait.
+#
+# The one fixed fact we have is that `rotation: 90` in lvgl-main.yaml draws the
+# panel upright in the pose the device is normally used in, so that pose must
+# map to 90 and the 180 degree opposite pose to 270. On this board the normal
+# pose reports quadrant 2, hence 2 -> 90 and 0 -> 270. (The first version of
+# this file had the two the other way round, which flipped the screen 180
+# degrees as soon as it was held normally.)
+#
+# If the screen ever comes up upside down in the normal pose, swap the 90 and
+# 270 below - that is the only thing that can be wrong here.
+
+globals:
+  - id: auto_rotate_enabled
+    type: bool
+    restore_value: yes
+    initial_value: 'true'
+
+  # Last quadrant reported by the orientation sensor (0..3), -1 = unknown/flat.
+  - id: auto_rotate_quadrant
+    type: int
+    restore_value: no
+    initial_value: '-1'
+
+  # Rotation currently applied to LVGL, starts at the configured 90 degrees.
+  # A quadrant that maps to the same angle is a no-op, so holding the device in
+  # the normal pose does not redraw anything.
+  - id: auto_rotate_current
+    type: int
+    restore_value: no
+    initial_value: '90'
+
+script:
+  # Restarted on every quadrant change, so a pose has to be held for 700 ms
+  # before the screen flips. That filters out the jitter of picking the device
+  # up without making the flip feel laggy.
+  - id: auto_rotate_apply
+    mode: restart
+    then:
+      - delay: 700ms
+      - lambda: |-
+          if (!id(auto_rotate_enabled)) return;
+          const int quadrant = id(auto_rotate_quadrant);
+          if (quadrant < 0) return;
+          // Index 0..3 = quadrant, -1 = portrait pose (kept as is).
+          static const int kAngleForQuadrant[4] = {270, -1, 90, -1};
+          const int angle = kAngleForQuadrant[quadrant & 3];
+          if (angle < 0 || angle == id(auto_rotate_current)) return;
+          id(auto_rotate_current) = angle;
+          ESP_LOGI("auto_rotate", "gravity quadrant %d -> display rotation %d", quadrant, angle);
+          id(main_lvgl)->set_rotation(angle);
+
+sensor:
+  - platform: motion
+    motion_id: bmi270_imu
+    type: orientation
+    id: imu_orientation
+    internal: true
+    on_value:
+      - lambda: |-
+          if (!id(auto_rotate_enabled)) return;
+          if (std::isnan(x)) {
+            // Lying flat: drop the last pose so that picking the device up in
+            // the same pose is evaluated again instead of being ignored.
+            id(auto_rotate_quadrant) = -1;
+            return;
+          }
+          int quadrant = (int) lroundf(x / 90.0f);
+          quadrant = ((quadrant % 4) + 4) % 4;
+          if (quadrant == id(auto_rotate_quadrant)) return;
+          id(auto_rotate_quadrant) = quadrant;
+          // Logged on every change so the quadrant/pose mapping can be checked
+          // from the API log without extra tooling.
+          ESP_LOGI("auto_rotate", "gravity quadrant %d", quadrant);
+          id(auto_rotate_apply).execute();
+
+switch:
+  - platform: template
+    id: auto_rotate_switch
+    name: "Auto Rotate"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - globals.set:
+          id: auto_rotate_enabled
+          value: 'true'
+    on_turn_off:
+      - globals.set:
+          id: auto_rotate_enabled
+          value: 'false'
