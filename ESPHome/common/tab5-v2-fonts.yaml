@@ -104,7 +104,7 @@ font:
 
   - file:
       type: local
-      path: fonts/NotoSansSC-Regular.ttf
+      path: fonts/NotoSansSC-Regular.otf
     id: font_cjk_28
     size: 28
     bpp: 2
@@ -280,6 +280,8 @@ font:
       - "鷁鷂鷃鷅鷇鷈鷊鷋鷌鷍鷎鷏鷐鷑鷒鷓鷕鷖鷗鷘鷙鷚鷛鷜鷝鷞鷟鷡鷢鷣鷤鷥鷦鷨鷩鷫鷬鷭鷮鷯鷰鷲鷳鷴鷵鷶鷷鷸鷹鷺鷻鷽鷾鷿鸀鸁鸂鸃鸄鸅鸆鸇鸉鸋鸍鸏鸐鸑鸒鸓鸔鸕鸗鸙鸚鸛鸝鸞鹵鹹鹺鹼鹽麀麃麆麉麊"
       - "麌麍麎麑麔麗麙麚麛麜麠麡麤麥麧麩麭麮麰麵麶麷麼黀黂黃黈黌黐黓黕黖黚點黤黦黨黫黭黮黰黲黳黴黵黶黷黺黽黿鼀鼁鼆鼇鼉鼊鼏鼒鼕鼖鼘鼚鼛鼜鼞鼣鼤鼥鼨鼩鼪鼫鼭鼮鼰鼱鼲鼳鼴鼵鼶鼸齀齁齂齃齆齇"
       - "齈齉齊齋齌齍齎齏齒齔齕齖齗齘齙齛齜齝齞齟齠齡齣齤齥齦齧齪齫齬齮齯齰齱齲齴齵齶齷齸齹齺齻齾龍龐龑龒龔龕龘龜龢龤"
+      - "‐‑‒―‚„‥‧‰′″※℃℉№←↑→↓↔⇒−√∞≠≤≥○●★☆・！＂＃＄％＆＇（）＊＋，－．／０１２３４５６７８９：；＜＝＞？＠ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸ"
+      - "ＹＺ［＼］＾＿｀ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ｛｜｝～￠￡￢￣￤￥￦"
 
 
 
@@ -365,7 +367,7 @@ font:
   # Same glyph set as font_cjk_28 at 44 px: the media page hero title.
   - file:
       type: local
-      path: fonts/NotoSansSC-Regular.ttf
+      path: fonts/NotoSansSC-Regular.otf
   # 44 px media-page hero title. GB2312 level-1 (3755 common chars) + a few
   # title/name extras: the full 7025-char set cost 2.7 MB of app flash and
   # blew the 7.75 MB partition (bin was 10.18 MB). Rare chars in titles now
@@ -447,6 +449,8 @@ font:
       - "飛飢飧飩飪飭飯飲飴飼飽飾餃餅餉養餌餒餓餘餚餛餞餡館餮餵餽餾餿饅饉饑饒饕饗饜饞馥馨馬馭馮馱馳馴駁駐駑駒駕駙駛駝駟駢駭駱駿騁騎騖騙騫騰騵騷騾驀驃驅驍驕驗驚驛驟驢驥驪骯骰骷骼髁髏髑髒"
       - "體髖髡髦髭髮髯髻鬆鬍鬚鬢鬣鬥鬧鬨鬱鬲魅魍魎魑魘魚魯魷鮑鮪鮫鮭鮮鯀鯈鯉鯊鯖鯛鯧鯨鯽鰍鰓鰥鰭鰱鰻鰾鱉鱔鱖鱗鱟鱷鱸鳥鳩鳳鳴鳶鴃鴆鴉鴒鴕鴛鴣鴦鴨鴻鴿鵑鵝鵠鵡鵪鵬鵲鶉鶯鶴鶸鷂鷓鷗鷥鷹鷺鸚"
       - "鸛鸞鹵鹹鹼鹽麂麋麒麗麝麟麥麩麴麵麼麾黃黌黏黛黜黝點黠黨黯黴黷鼇鼕鼙鼬鼯鼴鼾齊齋齒齜齟齡齣齦齧齪齬齲齷龍龐龔龜"
+      - "‐‑‒―‚„‥‧‰′″※℃℉№←↑→↓↔⇒−√∞≠≤≥○●★☆・！＂＃＄％＆＇（）＊＋，－．／０１２３４５６７８９：；＜＝＞？＠ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸ"
+      - "ＹＺ［＼］＾＿｀ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ｛｜｝～￠￡￢￣￤￥￦"
 
   # Bigger transport glyphs for the media page play/pause + skip buttons.
   - file: "common/fonts/materialdesignicons-webfont.ttf"
