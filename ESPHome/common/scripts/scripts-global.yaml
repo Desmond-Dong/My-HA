@@ -243,37 +243,61 @@ script:
   # standby_apply_stage. Stage 1 = 60 %, 2 = 25 %, 3 = backlight + panel off.
   - id: standby_screen_tick
     then:
-      - lambda: |-
-          id(screen_standby_target) = 0;
-          const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
-          const uint32_t idle_ms = millis() - id(screen_activity_ms);
-          // 10 s heartbeat: if the screen stays lit this line says why (timeout
-          // switched off, timer holding it awake, or the clock being re-stamped).
-          static uint32_t dbg_n = 0;
-          if ((++dbg_n % 10U) == 0U) {
-            ESP_LOGD("standby", "tick: idle=%us timeout=%us stage=%d en=%d off=%d timer=%d/%d",
-                     (unsigned) (idle_ms / 1000U), (unsigned) (total_ms / 1000U),
-                     id(screen_standby_stage), (int) id(standby_screen_timeout_enabled).state,
-                     (int) id(screen_was_off), (int) id(timer_is_active), (int) id(timer_ringing));
-          }
-          if (!id(standby_screen_timeout_enabled).state) return;
-          if (id(timer_is_active) || id(timer_ringing)) return;
-          if (id(screen_was_off)) return;
-          if (total_ms == 0) return;
-          if (idle_ms >= total_ms) {
-            id(screen_standby_target) = 3;
-          } else if (idle_ms >= total_ms * 2 / 3) {
-            id(screen_standby_target) = 2;
-          } else if (idle_ms >= total_ms / 3) {
-            id(screen_standby_target) = 1;
-          }
+      # Playing audio (or an announcement) is a task in progress, so the panel
+      # stays on for its whole duration; only an otherwise empty screen dims.
       - if:
           condition:
-            lambda: 'return id(screen_standby_target) > id(screen_standby_stage);'
+            or:
+              - media_player.is_playing: external_media_player
+              - media_player.is_playing: sendspin_group_media_player
+              - media_player.is_announcing: external_media_player
           then:
-            - script.execute:
-                id: standby_apply_stage
-                stage: !lambda 'return id(screen_standby_target);'
+            - lambda: |-
+                const bool was_inactive = id(screen_standby_stage) != 0 || id(screen_was_off);
+                // Keep the idle clock fresh: the countdown has to start when
+                // playback actually stops, not from when it started.
+                id(screen_activity_ms) = millis();
+                id(screen_standby_target) = 0;
+                if (was_inactive) ESP_LOGI("standby", "playing: keep screen awake");
+            # Playback began while the screen was dimmed or already blank: undo it.
+            - if:
+                condition:
+                  lambda: 'return id(screen_standby_stage) != 0 || id(screen_was_off);'
+                then:
+                  - script.execute: standby_screen_activity
+          else:
+            - lambda: |-
+                id(screen_standby_target) = 0;
+                const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
+                const uint32_t idle_ms = millis() - id(screen_activity_ms);
+                // 10 s heartbeat: if the screen stays lit this line says why
+                // (timeout switched off, timer holding it awake, or the clock
+                // being re-stamped).
+                static uint32_t dbg_n = 0;
+                if ((++dbg_n % 10U) == 0U) {
+                  ESP_LOGD("standby", "tick: idle=%us timeout=%us stage=%d en=%d off=%d timer=%d/%d",
+                           (unsigned) (idle_ms / 1000U), (unsigned) (total_ms / 1000U),
+                           id(screen_standby_stage), (int) id(standby_screen_timeout_enabled).state,
+                           (int) id(screen_was_off), (int) id(timer_is_active), (int) id(timer_ringing));
+                }
+                if (!id(standby_screen_timeout_enabled).state) return;
+                if (id(timer_is_active) || id(timer_ringing)) return;
+                if (id(screen_was_off)) return;
+                if (total_ms == 0) return;
+                if (idle_ms >= total_ms) {
+                  id(screen_standby_target) = 3;
+                } else if (idle_ms >= total_ms * 2 / 3) {
+                  id(screen_standby_target) = 2;
+                } else if (idle_ms >= total_ms / 3) {
+                  id(screen_standby_target) = 1;
+                }
+            - if:
+                condition:
+                  lambda: 'return id(screen_standby_target) > id(screen_standby_stage);'
+                then:
+                  - script.execute:
+                      id: standby_apply_stage
+                      stage: !lambda 'return id(screen_standby_target);'
 
   - id: standby_apply_stage
     parameters:
