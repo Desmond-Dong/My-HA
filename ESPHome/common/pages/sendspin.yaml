@@ -32,12 +32,12 @@ lvgl:
             align: BOTTOM_MID
             y: -126
             width: 620
-            height: 40
+            height: 48
             bg_color: 0x10141A
             bg_opa: 90%
             border_color: 0x232A35
             border_width: 1
-            radius: 20
+            radius: 24
             pad_all: 0
             scrollable: false
             widgets:
@@ -47,7 +47,7 @@ lvgl:
                   width: 590
                   text: ""
                   text_color: 0xF2F4F8
-                  text_font: font_display
+                  text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   text_align: CENTER
 

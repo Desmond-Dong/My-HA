@@ -1,17 +1,19 @@
 # Player Controls Page (media) — full-bleed redesign
 #
-# 1280x720: cover on the left, lyrics under it, metadata / progress / transport
-# / volume in a full-height column on the right. Kept widget ids (bound from
-# tab5-minimal.yaml on_value automations and scripts-media.yaml):
+# 1280x720: cover on the left at exactly ${imageheight} square (so the decoded
+# album art maps 1:1 with no LVGL scaling at all), lyrics under it, metadata /
+# progress / transport / volume in a full-height column on the right. Kept
+# widget ids (bound from tab5-minimal.yaml on_value automations and
+# scripts-media.yaml):
 #   controls_album_art_widget, controls_title_label, controls_artist_label,
 #   controls_toggle_button, controls_previous_button, controls_next_button,
 #   controls_volume_slider, controls_mute_icon
 #
-# The cover is 460 on this page, not ${imageheight} (520): with the 120 px app
-# bar clearance and a two-line lyric block (font_cjk_28 line height is 41 px,
-# so 100 px for the bar) 520 + 100 + 120 does not fit in 720. The decoded art
-# is still 520x520 and the widget is CONTAIN-scaled (see lvgl on_boot), so the
-# art stays sharp.
+# The cover must stay at ${imageheight}: a smaller box (460 was tried) makes
+# LVGL CONTAIN-scale the 520 art, which is what made the artwork look wrong.
+# Instead the 520 cover sits at y=80 and the two-line lyric block (font_cjk_28
+# line height is 41 px) gets the 88 px left under it: 72 px app bar + 520 cover
+# + 88 lyrics + gaps = 720.
 lvgl:
   pages:
     - id: player_controls_page
@@ -22,9 +24,9 @@ lvgl:
         - obj:
             id: media_art_frame
             x: 56
-            y: 120
-            width: 460
-            height: 460
+            y: 80
+            width: ${imageheight}
+            height: ${imageheight}
             bg_color: 0x10141A
             bg_opa: COVER
             radius: 24
@@ -40,11 +42,11 @@ lvgl:
                   id: controls_album_art_widget
                   align: CENTER
                   src: fallback_playing_image1
-                  width: 460
-                  height: 460
-                  # The 360px fallback gets CONTAIN-upscaled to the widget size,
-                  # so smoothing matters here; the runtime art is a 520x520 slot
-                  # scaled down to fit this 460 box.
+                  width: ${imageheight}
+                  height: ${imageheight}
+                  # The runtime art is decoded into a ${imageheight} slot, so this
+                  # is a 1:1 blit. The 360px fallback is CONTAIN-upscaled (see the
+                  # lvgl on_boot), which is why smoothing still matters.
                   antialias: true
                   clickable: true
                   on_click:
@@ -54,13 +56,14 @@ lvgl:
         # The synced line plus a dimmed preview of the next line. Shown when
         # lrclib has lyrics for the track, hidden otherwise (see
         # scripts-lyrics.yaml). Sits BELOW the cover: it used to be at y=508,
-        # which is inside the 520 px cover box, so it was drawn over the art.
+        # which is inside the ${imageheight} cover box, so it was drawn over
+        # the art.
         - obj:
             id: lyrics_bar
             x: 56
-            y: 592
-            width: 460
-            height: 100
+            y: 604
+            width: ${imageheight}
+            height: 88
             bg_opa: TRANSP
             border_opa: TRANSP
             pad_all: 0
@@ -71,7 +74,7 @@ lvgl:
                   id: lyrics_label
                   x: 0
                   y: 0
-                  width: 460
+                  width: ${imageheight}
                   text: ""
                   text_color: 0xF2F4F8
                   text_font: font_cjk_28
@@ -82,7 +85,7 @@ lvgl:
                   id: lyrics_next_label
                   x: 0
                   y: 46
-                  width: 460
+                  width: ${imageheight}
                   text: ""
                   text_color: 0x5A6272
                   text_font: font_cjk_28
@@ -122,7 +125,7 @@ lvgl:
             width: 616
             text: ""
             text_color: 0x8A93A3
-            text_font: font_display
+            text_font: font_cjk_28
             long_mode: SCROLL_CIRCULAR
             bg_opa: TRANSP
             border_opa: TRANSP
