@@ -15,6 +15,22 @@ AUTO_LOAD = ["camera"]
 CONF_RESOLUTION = "resolution"
 CONF_JPEG_QUALITY = "jpeg_quality"
 CONF_FRAMERATE = "framerate"
+CONF_STREAM_SIZE = "stream_size"
+
+
+def validate_stream_size(value):
+    """Accept "960x540" (or "960X540") and return (width, height)."""
+    value = cv.string_strict(value).strip()
+    parts = value.lower().split("x")
+    if len(parts) != 2:
+        raise cv.Invalid(f"stream_size must be WIDTHxHEIGHT, got '{value}'")
+    try:
+        width, height = int(parts[0]), int(parts[1])
+    except ValueError:
+        raise cv.Invalid(f"stream_size must be WIDTHxHEIGHT, got '{value}'")
+    if not (16 <= width <= 1600 and 16 <= height <= 1200):
+        raise cv.Invalid(f"stream_size out of range: {width}x{height} (16..1600 x 16..1200)")
+    return width, height
 
 # Custom SC202CS IPA tuning shipped next to this file.
 #
@@ -72,6 +88,7 @@ CONFIG_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(M5Tab5Camera),
             cv.Optional(CONF_RESOLUTION, default="800X600"): cv.enum(FRAME_SIZES, upper=True),
+            cv.Optional(CONF_STREAM_SIZE): validate_stream_size,
             cv.Optional(CONF_JPEG_QUALITY, default=12): cv.int_range(min=4, max=63),
             cv.Optional(CONF_FRAMERATE, default=10): cv.int_range(min=1, max=30),
         }
@@ -87,6 +104,9 @@ async def to_code(config):
     await cg.register_component(var, config)
 
     cg.add(var.set_frame_size(config[CONF_RESOLUTION]))
+    if CONF_STREAM_SIZE in config:
+        width, height = config[CONF_STREAM_SIZE]
+        cg.add(var.set_stream_size(width, height))
     cg.add(var.set_jpeg_quality(config[CONF_JPEG_QUALITY]))
     cg.add(var.set_framerate(config[CONF_FRAMERATE]))
 

@@ -14,6 +14,7 @@
 #include <sys/time.h>
 #include <linux/videodev2.h>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <driver/jpeg_encode.h>
 #include <driver/ledc.h>
 #include <driver/ppa.h>
@@ -209,6 +210,7 @@ void M5Tab5Camera::log_ipa_diagnostics_() {
 void M5Tab5Camera::dump_config() {
   ESP_LOGCONFIG(TAG, "M5Stack Tab5 Camera:");
   ESP_LOGCONFIG(TAG, "  Frame size enum: %u", (unsigned) frame_size_);
+  ESP_LOGCONFIG(TAG, "  Stream size: %dx%d", stream_width_, stream_height_);
   ESP_LOGCONFIG(TAG, "  JPEG quality: %u", jpeg_quality_);
   ESP_LOGCONFIG(TAG, "  Framerate: %u fps", framerate_);
   ESP_LOGCONFIG(TAG, "  Driver fps: %u", (unsigned) driver_fps_);
@@ -448,6 +450,28 @@ bool M5Tab5Camera::init_camera_sensor_() {
     ESP_LOGI(TAG, "Driver format: %dx%d %s stride=%u", frame_width_, frame_height_, fourcc, (unsigned) fmt.fmt.pix.bytesperline);
   }
 
+  // Stream (JPEG) size. The SC202CS driver only exposes 1280x720 and 1600x1200
+  // modes and the ISP has no scaler, so a smaller stream is produced by the PPA
+  // in the same pass as the 180° rotation. This is what makes the frame rate
+  // reachable: PPA SRM and the JPEG encoder both spend time proportional to the
+  // pixel count, so 960x540 costs 56% of 720p in the encoder.
+  if (!has_stream_size_ || stream_width_ <= 0 || stream_height_ <= 0) {
+    stream_width_ = frame_width_;
+    stream_height_ = frame_height_;
+  }
+  stream_width_ = std::min<int>(stream_width_, frame_width_) & ~1;   // PPA/DMA: even width
+  stream_height_ = std::min<int>(stream_height_, frame_height_) & ~1;
+  if (stream_width_ <= 0 || stream_height_ <= 0) {
+    stream_width_ = frame_width_;
+    stream_height_ = frame_height_;
+  }
+  stream_scale_x_ = (float) stream_width_ / (float) frame_width_;
+  stream_scale_y_ = (float) stream_height_ / (float) frame_height_;
+  stream_frame_bytes_ = (uint32_t) stream_width_ * (uint32_t) stream_height_ * 2U;
+  ESP_LOGI(TAG, "Stream output: %dx%d (PPA scale %.3f x %.3f, %u bytes/frame RGB565)",
+           stream_width_, stream_height_, (double) stream_scale_x_, (double) stream_scale_y_,
+           (unsigned) stream_frame_bytes_);
+
   // Read the driver's actual frame rate via VIDIOC_G_PARM, mirroring the
   // official simple_video_server example (video->frame_rate = denom/num).
   // This reveals whether the firmware is running at the sensor's native fps
@@ -545,7 +569,7 @@ bool M5Tab5Camera::init_camera_sensor_() {
     }
     // Allocate a PSRAM-backed output buffer close to raw frame size to avoid
     // truncation warnings from the hardware encoder (YUV422 is ~2/3 of raw).
-    jpeg_out_buf_size_ = std::max<uint32_t>(262144, (uint32_t)(frame_width_ * frame_height_ * 2));
+    jpeg_out_buf_size_ = std::max<uint32_t>(262144, (uint32_t)(stream_width_ * stream_height_ * 2));
     size_t allocated_size = 0;
     jpeg_encode_memory_alloc_cfg_t mem_cfg = {
       .buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER,
@@ -560,7 +584,11 @@ bool M5Tab5Camera::init_camera_sensor_() {
     // Preferred path is the PPA 2D-DMA engine (same as the M5Stack factory
     // firmware): zero CPU cost. PPA requires the output buffer in external
     // memory to be aligned to both L1 and L2 cache line sizes -> 128 bytes.
-    rgb565_convert_buf_ = (uint8_t *) heap_caps_aligned_alloc(128, (size_t) frame_width_ * (size_t) frame_height_ * 2U,
+    // The buffer is sized for the *capture* frame because the CPU fallback
+    // rotates at capture resolution; the PPA only writes stream_frame_bytes_.
+    const size_t convert_buf_bytes = std::max<size_t>((size_t) frame_width_ * (size_t) frame_height_ * 2U,
+                                                      (size_t) stream_frame_bytes_);
+    rgb565_convert_buf_ = (uint8_t *) heap_caps_aligned_alloc(128, convert_buf_bytes,
                                                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
     if (rgb565_convert_buf_ == nullptr) {
       ESP_LOGE(TAG, "malloc RGB565 convert buf failed");
@@ -573,7 +601,7 @@ bool M5Tab5Camera::init_camera_sensor_() {
       };
       if (ppa_register_client(&ppa_cfg, &ppa_client_) == ESP_OK) {
         ppa_ready_ = true;
-        ESP_LOGI(TAG, "180° rotation via PPA hardware engine");
+        ESP_LOGI(TAG, "180° rotation + scale via PPA hardware engine");
       } else {
         ESP_LOGW(TAG, "PPA client registration failed - falling back to CPU rotation");
       }
@@ -608,7 +636,8 @@ void M5Tab5Camera::encoder_task_loop_() {
   ESP_LOGI(TAG, "encoder task started (capture + rotate + hardware JPEG)");
   uint32_t stat_frames = 0;
   uint32_t stat_bytes = 0;
-  uint32_t stat_enc_ms = 0;
+  uint32_t stat_ppa_ms = 0;
+  uint32_t stat_jpeg_ms = 0;
   uint32_t stat_since = millis();
 
   for (;;) {
@@ -660,9 +689,11 @@ void M5Tab5Camera::encoder_task_loop_() {
     }
     last_encode_ms_ = now;
 
-    // Rotate 180° post-ISP (sensor is native). PPA first, CPU loop fallback.
-    uint8_t *enc_src    = raw;
-    uint32_t enc_src_len = buf.bytesused;
+    // Rotate 180° post-ISP (sensor is native) and scale down to the stream
+    // size in the same PPA pass. PPA first, CPU loop fallback.
+    uint8_t *enc_src;
+    uint32_t enc_src_len;
+    const int64_t t_ppa0 = esp_timer_get_time();
     if (ppa_ready_) {
       ppa_srm_oper_config_t srm = {};
       srm.in.buffer             = raw;
@@ -675,52 +706,72 @@ void M5Tab5Camera::encoder_task_loop_() {
       srm.in.srm_cm             = PPA_SRM_COLOR_MODE_RGB565;
       srm.out.buffer            = rgb565_convert_buf_;
       srm.out.buffer_size       = (uint32_t) frame_width_ * (uint32_t) frame_height_ * 2U;
-      srm.out.pic_w             = frame_width_;
-      srm.out.pic_h             = frame_height_;
+      srm.out.pic_w             = stream_width_;
+      srm.out.pic_h             = stream_height_;
       srm.out.block_offset_x    = 0;
       srm.out.block_offset_y    = 0;
       srm.out.srm_cm            = PPA_SRM_COLOR_MODE_RGB565;
       srm.rotation_angle        = PPA_SRM_ROTATION_ANGLE_180;
-      srm.scale_x               = 1;
-      srm.scale_y               = 1;
+      srm.scale_x               = stream_scale_x_;
+      srm.scale_y               = stream_scale_y_;
       srm.mirror_x              = false;
       srm.mirror_y              = false;
       srm.mode                  = PPA_TRANS_MODE_BLOCKING;
       if (ppa_do_scale_rotate_mirror(ppa_client_, &srm) == ESP_OK) {
         enc_src     = rgb565_convert_buf_;
-        enc_src_len = srm.out.buffer_size;
+        enc_src_len = stream_frame_bytes_;
       } else {
-        // Rotation failed: encode the native frame rather than emitting a
-        // corrupt one; orientation will be wrong for this frame only.
+        // PPA failure: drop this frame instead of publishing a mis-sized,
+        // unrotated JPEG (the stream keeps the previous picture).
         static uint32_t ppa_err_log_ms = 0;
         uint32_t tm = millis();
         if (tm - ppa_err_log_ms > 5000U) {
-          ESP_LOGW(TAG, "ppa_do_scale_rotate_mirror failed - encoding unrotated frame");
+          ESP_LOGW(TAG, "ppa_do_scale_rotate_mirror failed - dropping frame");
           ppa_err_log_ms = tm;
         }
+        requeue_frame(camera_fd_, buf.index);
+        continue;
       }
     } else {
+      // CPU fallback: 180° rotation + nearest-neighbour downscale to the
+      // stream size, using 16.16 fixed point source stepping.
       uint16_t *src16 = (uint16_t *)raw;
       uint16_t *dst16 = (uint16_t *)rgb565_convert_buf_;
-      for (int y = 0; y < frame_height_; y++) {
-        uint16_t *row_src = src16 + y * frame_width_;
-        uint16_t *row_dst = dst16 + (frame_height_ - 1 - y) * frame_width_;
-        std::reverse_copy(row_src, row_src + frame_width_, row_dst);
+      const uint32_t sx_step = ((uint32_t) frame_width_ << 16) / (uint32_t) stream_width_;
+      const uint32_t sy_step = ((uint32_t) frame_height_ << 16) / (uint32_t) stream_height_;
+      const uint32_t sx_start = sx_step / 2U;
+      const uint32_t sy_start = sy_step / 2U;
+      for (int oy = 0; oy < stream_height_; oy++) {
+        uint32_t sy = (sy_start + (uint32_t) oy * sy_step) >> 16;
+        if (sy >= (uint32_t) frame_height_) {
+          sy = (uint32_t) frame_height_ - 1;
+        }
+        const uint16_t *row_src = src16 + ((uint32_t) frame_height_ - 1U - sy) * (uint32_t) frame_width_;
+        uint16_t *row_dst = dst16 + (uint32_t) oy * (uint32_t) stream_width_;
+        for (int ox = 0; ox < stream_width_; ox++) {
+          uint32_t sx = (sx_start + (uint32_t) ox * sx_step) >> 16;
+          if (sx >= (uint32_t) frame_width_) {
+            sx = (uint32_t) frame_width_ - 1;
+          }
+          row_dst[ox] = row_src[(uint32_t) frame_width_ - 1U - sx];
+        }
       }
       enc_src     = rgb565_convert_buf_;
-      enc_src_len = (uint32_t)frame_width_ * (uint32_t)frame_height_ * 2U;
+      enc_src_len = stream_frame_bytes_;
     }
+    const int64_t t_enc0 = esp_timer_get_time();
 
     uint32_t jpeg_len = 0;
     jpeg_encode_cfg_t enc_cfg = {};
-    enc_cfg.height        = (uint32_t)frame_height_;
-    enc_cfg.width         = (uint32_t)frame_width_;
+    enc_cfg.height        = (uint32_t)stream_height_;
+    enc_cfg.width         = (uint32_t)stream_width_;
     enc_cfg.src_type      = JPEG_ENCODE_IN_FORMAT_RGB565;
     enc_cfg.sub_sample    = JPEG_DOWN_SAMPLING_YUV422;
     enc_cfg.image_quality = esphome_quality_to_hw_quality(jpeg_quality_);
 
     esp_err_t ret = jpeg_encoder_process(jpeg_enc_, &enc_cfg, enc_src, enc_src_len,
                                          jpeg_out_buf_, jpeg_out_buf_size_, &jpeg_len);
+    const int64_t t_enc1 = esp_timer_get_time();
 
     // Encoding done (success or not) - safe to return the V4L2 buffer now.
     requeue_frame(camera_fd_, buf.index);
@@ -764,16 +815,18 @@ void M5Tab5Camera::encoder_task_loop_() {
 
     stat_frames++;
     stat_bytes += jpeg_len;
-    stat_enc_ms += millis() - now;
+    stat_ppa_ms += (uint32_t) ((t_enc0 - t_ppa0) / 1000);
+    stat_jpeg_ms += (uint32_t) ((t_enc1 - t_enc0) / 1000);
     if (millis() - stat_since >= 10000U && stat_frames > 0) {
       const uint32_t span = millis() - stat_since;
-      ESP_LOGI(TAG, "stream: %u frames / %u ms = %.1f fps, avg frame %u B, avg rotate+encode %u ms, pool_free=%u",
+      ESP_LOGI(TAG, "stream: %u frames / %u ms = %.1f fps, avg frame %u B, avg rotate+scale %u ms, avg jpeg %u ms, pool_free=%u",
                (unsigned) stat_frames, (unsigned) span, (double) stat_frames * 1000.0 / (double) span,
-               (unsigned) (stat_bytes / stat_frames), (unsigned) (stat_enc_ms / stat_frames),
-               (unsigned) uxQueueMessagesWaiting(image_pool_free_q_));
+               (unsigned) (stat_bytes / stat_frames), (unsigned) (stat_ppa_ms / stat_frames),
+               (unsigned) (stat_jpeg_ms / stat_frames), (unsigned) uxQueueMessagesWaiting(image_pool_free_q_));
       stat_frames = 0;
       stat_bytes = 0;
-      stat_enc_ms = 0;
+      stat_ppa_ms = 0;
+      stat_jpeg_ms = 0;
       stat_since = millis();
     }
   }

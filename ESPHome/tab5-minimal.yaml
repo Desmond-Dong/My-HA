@@ -1343,13 +1343,25 @@ m5_tab5_camera:
   id: tab5_cam
   name: "Tab5 Camera"
   resolution: "1280X720"
-  # Bitrate budget: Home Assistant pulls one JPEG at a time over the API
-  # (aioesphomeapi camera stream -> MJPEG), and WiFi here goes through the
-  # ESP32-C6 co-processor over esp_hosted SDIO. 720p at 30 fps with
-  # jpeg_quality 12 encodes to roughly 150 kB per frame (~36 Mbit/s), which that
-  # link cannot carry - the backlog then shows up as a stuttering, torn stream.
-  # 15 fps at quality 20 is ~70-90 kB per frame (~9-11 Mbit/s) and stays smooth.
-  jpeg_quality: 20
+  # The sensor captures 1280x720 (its only 16:9 mode) and the PPA rotates the
+  # demosaiced frame 180° for the panel orientation. The same PPA pass scales
+  # the JPEG down to stream_size, which is what reaches Home Assistant.
+  #
+  # Why: the hardware JPEG encoder and the transmitted bitrate both scale with
+  # the output pixel count, and the encoder was the measured limit: at 720p it
+  # ran at ~107 ms per frame (9.4 fps) while Home Assistant pulled the stream.
+  # PPA SRM itself is bound by the 1280x720 pixels it reads, so only the
+  # encoder and the network gain from a smaller stream_size - 960x540 is 56%
+  # of the encoder pixels. The `stream:` log now reports both stages
+  # (avg rotate+scale / avg jpeg) so the split is visible.
+  #
+  # Bitrate: HA pulls one JPEG at a time over the API (aioesphomeapi camera
+  # stream -> MJPEG) and WiFi goes through the ESP32-C6 co-processor over
+  # esp_hosted SDIO. 960x540 at 15 fps is ~50-70 kB per frame (~6-8 Mbit/s).
+  stream_size: "960x540"
+  # ESPHome camera quality scale: 4 = best .. 63 = worst (lower sends more
+  # bytes). The component maps it onto the P4 encoder's 1..100 scale.
+  jpeg_quality: 24
   framerate: 15
   internal: false
   # Sensor orientation note: SC202CS stays unflipped (esp_video fixes the ISP

@@ -97,6 +97,11 @@ class M5Tab5Camera : public camera::Camera {
 
   /* setters */
   void set_frame_size(M5Tab5CameraFrameSize size) { frame_size_ = size; }
+  void set_stream_size(int width, int height) {
+    stream_width_ = width;
+    stream_height_ = height;
+    has_stream_size_ = true;
+  }
   void set_jpeg_quality(uint8_t quality) { jpeg_quality_ = quality; }
   void set_framerate(uint8_t fps) { framerate_ = fps; }
 
@@ -129,6 +134,12 @@ class M5Tab5Camera : public camera::Camera {
 
   /* configuration */
   M5Tab5CameraFrameSize frame_size_{M5_TAB5_CAMERA_SIZE_800X600};
+  /* Size actually delivered to Home Assistant. The sensor only has 720p/1600p
+   * modes and the ISP can only crop, so a smaller stream is produced by the
+   * PPA in the same pass as the 180° rotation. 0 = same as the capture size. */
+  int stream_width_{0};
+  int stream_height_{0};
+  bool has_stream_size_{false};
   uint8_t jpeg_quality_{12};
   uint8_t framerate_{10};
 
@@ -153,6 +164,11 @@ class M5Tab5Camera : public camera::Camera {
   uint32_t num_buffers_{0};
   int frame_width_{800};
   int frame_height_{600};
+  /* Capture size is set by the sensor mode; stream_width_/height_ is what the
+   * PPA produces and what the JPEG encoder consumes (scaled + rotated). */
+  float stream_scale_x_{1.0f};
+  float stream_scale_y_{1.0f};
+  uint32_t stream_frame_bytes_{0};
   // The sensor must stay UNFLIPPED: esp_video configures the ISP demosaic
   // phase once at stream start from the sensor format table (SC202CS = BGGR)
   // and has no way to compensate a sensor-level mirror/vflip, which permutes
