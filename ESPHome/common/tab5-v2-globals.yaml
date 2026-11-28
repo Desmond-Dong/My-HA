@@ -140,6 +140,20 @@ globals:
     type: bool
     restore_value: no
     initial_value: "false"
+  # Idle-screen clock (see standby_screen_tick): millis() of the last user
+  # interaction and the dimming stage that was actually applied (0..3).
+  - id: screen_activity_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: screen_standby_stage
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: screen_standby_target
+    type: int
+    restore_value: no
+    initial_value: "0"
 
   - id: screen_r
     type: float

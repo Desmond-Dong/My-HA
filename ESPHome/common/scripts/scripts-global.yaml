@@ -175,15 +175,31 @@ script:
                 id: set_ui_phase
                 phase: ${ui_phase_standby}
 
+  # Idle screen clock, part 1: any interaction (touch, app-bar tap, HA-driven
+  # state change) only stamps the clock here and, if the screen was dimmed or
+  # off, restores it. The countdown itself is standby_screen_tick (1 s interval).
+  #
+  # This used to be one mode: restart script with three long delays. Every extra
+  # trigger that ran it (media-player state churn, a stray touch interrupt, an
+  # HA update) restarted the script and discarded the elapsed time, so with a
+  # busy player the screen could stay at full brightness forever. A timestamp
+  # cannot lose time that way.
   - id: standby_screen_activity
     mode: restart
     then:
-      - script.stop: standby_screen_timeout
+      - lambda: |-
+          id(screen_activity_ms) = millis();
+          id(screen_standby_target) = 0;
+      # Restore before clearing the flags: if a second touch restarts this
+      # script mid-restore, the flag is still set and the restore is retried.
       - if:
           condition:
             lambda: 'return id(screen_was_off);'
           then:
-            - lambda: 'id(screen_was_off) = false;'
+            # Panel scanning is what the official M5 driver's
+            # panel_st7121_disp_on_off() toggles (DCS 0x29); the backlight alone
+            # leaves the panel running.
+            - lambda: 'id(main_display)->set_display_on(true);'
             - light.turn_on:
                 id: Sled
                 brightness: !lambda 'return id(preferred_screen_brightness);'
@@ -195,6 +211,9 @@ script:
                   - lvgl.page.show: sendspin_page
                 else:
                   - script.execute: render_page
+            - lambda: |-
+                id(screen_was_off) = false;
+                id(screen_standby_stage) = 0;
       - if:
           condition:
             lambda: 'return id(screen_timeout_dimmed);'
@@ -204,58 +223,78 @@ script:
                 brightness: !lambda 'return id(preferred_screen_brightness);'
             - lambda: |-
                 id(screen_timeout_dimmed) = false;
-      - if:
-          condition:
-            and:
-              - switch.is_on: standby_screen_timeout_enabled
-              - lambda: 'return !id(timer_is_active) && !id(timer_ringing);'
-          then:
-            - script.execute: standby_screen_timeout
+                id(screen_standby_stage) = 0;
 
-  - id: standby_screen_timeout
-    mode: restart
+  # Idle screen clock, part 2: every second, work out which third of the
+  # configured timeout has elapsed and hand any stage change to
+  # standby_apply_stage. Stage 1 = 60 %, 2 = 25 %, 3 = backlight + panel off.
+  - id: standby_screen_tick
     then:
-      - delay: !lambda |-
-          return (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f / 3.0f);
+      - lambda: |-
+          id(screen_standby_target) = 0;
+          if (!id(standby_screen_timeout_enabled).state) return;
+          if (id(timer_is_active) || id(timer_ringing)) return;
+          if (id(screen_was_off)) return;
+          const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
+          if (total_ms == 0) return;
+          const uint32_t idle_ms = millis() - id(screen_activity_ms);
+          if (idle_ms >= total_ms) {
+            id(screen_standby_target) = 3;
+          } else if (idle_ms >= total_ms * 2 / 3) {
+            id(screen_standby_target) = 2;
+          } else if (idle_ms >= total_ms / 3) {
+            id(screen_standby_target) = 1;
+          }
       - if:
           condition:
-            and:
-              - switch.is_on: standby_screen_timeout_enabled
-              - lambda: 'return !id(timer_is_active) && !id(timer_ringing);'
+            lambda: 'return id(screen_standby_target) > id(screen_standby_stage);'
+          then:
+            - script.execute:
+                id: standby_apply_stage
+                stage: !lambda 'return id(screen_standby_target);'
+
+  - id: standby_apply_stage
+    parameters:
+      stage: int
+    then:
+      - lambda: 'id(screen_standby_stage) = stage;'
+      - if:
+          condition:
+            lambda: 'return stage == 1;'
           then:
             - lambda: |-
-                id(preferred_screen_brightness) = id(Sled).remote_values.get_brightness();
+                // Ignore a zero reading (light already off) - otherwise the
+                // "preferred" brightness would be saved as 0 and the wake
+                // restore would leave the panel dark.
+                const float current = id(Sled).remote_values.get_brightness();
+                if (current > 0.01f) id(preferred_screen_brightness) = current;
                 id(screen_timeout_dimmed) = true;
             - light.turn_on:
                 id: Sled
                 brightness: !lambda 'return id(preferred_screen_brightness) * 0.60f;'
-          else:
-            - script.stop: standby_screen_timeout
-      - delay: !lambda |-
-          return (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f / 3.0f);
       - if:
           condition:
-            and:
-              - switch.is_on: standby_screen_timeout_enabled
-              - lambda: 'return !id(timer_is_active) && !id(timer_ringing);'
+            lambda: 'return stage == 2;'
           then:
             - light.turn_on:
                 id: Sled
                 brightness: !lambda 'return id(preferred_screen_brightness) * 0.25f;'
-          else:
-            - script.stop: standby_screen_timeout
-      - delay: !lambda |-
-          return (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f / 3.0f);
       - if:
           condition:
-            and:
-              - switch.is_on: standby_screen_timeout_enabled
-              - lambda: 'return !id(timer_is_active) && !id(timer_ringing);'
+            lambda: 'return stage == 3;'
           then:
-            # Screen off in EVERY phase. The old build blanked only from the
-            # standby phase, so a page left open (media playing or paused) sat
-            # at 25 % brightness forever: a lit screen showing a near-black
-            # page, which reads as "standby is lit instead of off".
+            # Screen off in EVERY phase: display DCS 0x28 first (what the
+            # official ST7121 panel driver and esp-bsp bsp_display_enter_sleep
+            # do), then the backlight.
+            - lambda: |-
+                // If stage 1 was skipped (a very short timeout, or a tick
+                // delayed past 2/3) save the current brightness here so the
+                // wake restore still has a sane level.
+                if (!id(screen_timeout_dimmed)) {
+                  const float current = id(Sled).remote_values.get_brightness();
+                  if (current > 0.01f) id(preferred_screen_brightness) = current;
+                }
+            - lambda: 'id(main_display)->set_display_on(false);'
             - light.turn_off: Sled
             # Belt and braces: if the light entity was already in the off state
             # the call above may skip the output write - drive the PWM to 0
@@ -263,6 +302,7 @@ script:
             - output.turn_off: backlight_output
             - lambda: 'id(screen_was_off) = true;'
             - lvgl.page.show: black_page
+            - logger.log: "standby: panel + backlight off"
 
   # Home page app-bar title: battery status (falls back to "USB 供电" when the
   # Tab5 runs from the USB-C rail, i.e. voltage below 5 V - same rule the
@@ -285,6 +325,13 @@ script:
           lv_label_set_text(id(app_title_label), buf);
 
 interval:
+  # Idle-screen clock. One tick per second instead of a chain of delays; see
+  # standby_screen_tick. The script is a no-op unless a stage boundary is
+  # crossed, so this is a few instructions per second.
+  - interval: 1s
+    then:
+      - script.execute: standby_screen_tick
+
   - interval: 10s
     then:
       - if:
