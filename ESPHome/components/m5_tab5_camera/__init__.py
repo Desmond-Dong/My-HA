@@ -16,18 +16,39 @@ CONF_RESOLUTION = "resolution"
 CONF_JPEG_QUALITY = "jpeg_quality"
 CONF_FRAMERATE = "framerate"
 
-# Custom SC202CS IPA tuning shipped next to this file: the stock Espressif
-# sc202cs_default.json with two corrections, both anchored to official sources:
-# 1. The stock table's 2292K (warm light) CCM entry peaks at 4.5445, above the
-#    +/-4.0 coefficient hard limit that esp_driver_isp/src/isp_ccm.c enforces
-#    (it rejects the whole matrix). That entry is rescaled by 3.96/4.5445 so
-#    the full calibrated correction always applies instead of being rejected
-#    (Espressif's own sc2331_default.json keeps its whole table <= 2.72 for
-#    the same reason).
-# 2. A CCM gain LUT pins the blend strength at 1.0 across the full sensor gain
-#    range. Without it the ACC blend strength is unbounded at high sensor gain
-#    (measured s ~ 7.3 in low light), which overshoots the matrix back out of
-#    range and gets it rejected again - leaving AWB gains only (green cast).
+# Custom SC202CS IPA tuning shipped next to this file.
+#
+# Base: the Tab5-calibrated tuning from esphome PR #16944 (esp_video_camera,
+# author tested on this exact board: M5Stack Tab5 + SC202CS/SC2356 module).
+# The PR notes that the upstream stock sc202cs_default.json colours are wrong
+# and ships a measured replacement; we take its colour pipeline and keep the
+# stock spatial/black-level calibration that the PR dropped:
+#
+# - awb: model 0 (gray world) with a measured gain window
+#   (rg 0.573..0.9096, bg 0.5368..0.9634) and 2000 counted pixels, so the
+#   loop cannot wander into the wild gains the stock file allowed
+#   (rg 0.38..0.879, bg 0.29..0.659) - that wandering is what shows up as
+#   green/magenta casts when the scene is not neutral.
+# - ccm: the stock table is not a usable CCM at all - unlike every other
+#   Espressif sensor tuning file, its rows do not sum to 1
+#   (0.41 / 1.27 / 0.15 for the 4583K entry, some rows even sum negative),
+#   so it distorts colours instead of correcting them. Replaced with the PR's
+#   single measured matrix (rows sum to exactly 1.0):
+#       R' =  1.408 R - 0.094 G - 0.314 B
+#       G' = -0.130 R + 1.280 G - 0.150 B
+#       B' = -0.072 R - 0.173 G + 1.245 B
+#   low_luma.threshold is raised to 28 so dark scenes keep the identity
+#   matrix (CCM gain on near-black pixels only amplifies noise).
+# - saturation 128 -> 136, gamma fixed at 0.518, denoise/sharpen from the PR.
+# - lsc (9 CT lens-shading tables) and blc (16 LSB black level) are kept from
+#   the stock file: they are spatial/black-level calibration, independent of
+#   the broken colour matrix, and dropping them would only lose vignetting and
+#   shadow-level correction.
+#
+# The old CCM gain-LUT workaround is gone: it existed only because the stock
+# matrices left the ±4.0 coefficient range enforced by
+# esp_driver_isp/src/isp_ccm.c. The measured matrix peaks at 1.408, so it is
+# always accepted and the LUT is not needed.
 IPA_JSON_NAME = "sc202cs_default.json"
 
 m5_tab5_camera_ns = cg.esphome_ns.namespace("m5_tab5_camera")

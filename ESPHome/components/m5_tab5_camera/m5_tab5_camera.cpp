@@ -361,20 +361,41 @@ bool M5Tab5Camera::init_camera_sensor_() {
         (const esp_ipa_config_t *) esp_ipa_pipeline_get_config("SC202CS");
     if (ipa_cfg != nullptr && ipa_cfg->acc != nullptr && ipa_cfg->acc->ccm != nullptr) {
       const esp_ipa_acc_ccm_config_t *ccm = ipa_cfg->acc->ccm;
-      ESP_LOGI(TAG, "camera-tuning: ccm model=%d gain_lut_enable=%d lut_size=%u",
-               (int) ccm->model, (int) ccm->gain_lut_enable, (unsigned) ccm->gain_lut_size);
-      for (uint32_t i = 0; ccm->gain_lut != nullptr && i < ccm->gain_lut_size; i++) {
-        ESP_LOGI(TAG, "  ccm gain_lut[%u]: gain=%.3f strength=%.3f", (unsigned) i,
-                 (double) ccm->gain_lut[i].gain, (double) ccm->gain_lut[i].strength);
+      // Fingerprint of the tuning compiled into THIS firmware. The Tab5
+      // calibration has one CCM table entry with rows summing to 1.0; the
+      // stock (broken) file had 19 entries whose rows do not, so a log line
+      // with ccm_table_size=19 immediately means a stale binary.
+      ESP_LOGI(TAG, "camera-tuning: ccm model=%d table_size=%u low_luma_threshold=%.1f gain_lut=%d",
+               (int) ccm->model, (unsigned) ccm->ccm_table_size, (double) ccm->luma_low_threshold,
+               (int) ccm->gain_lut_enable);
+      for (uint32_t i = 0; ccm->ccm_table != nullptr && i < ccm->ccm_table_size; i++) {
+        const esp_ipa_ccm_t *m = &ccm->ccm_table[i].ccm;
+        ESP_LOGI(TAG, "  ccm_ct=%u [%.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f]",
+                 (unsigned) ccm->ccm_table[i].color_temp,
+                 (double) m->matrix[0][0], (double) m->matrix[0][1], (double) m->matrix[0][2],
+                 (double) m->matrix[1][0], (double) m->matrix[1][1], (double) m->matrix[1][2],
+                 (double) m->matrix[2][0], (double) m->matrix[2][1], (double) m->matrix[2][2]);
+      }
+      if (ipa_cfg->acc->sat_table != nullptr && ipa_cfg->acc->sat_table_size > 0) {
+        ESP_LOGI(TAG, "  saturation=%u (ct=%u)", (unsigned) ipa_cfg->acc->sat_table[0].saturation,
+                 (unsigned) ipa_cfg->acc->sat_table[0].color_temp);
+      }
+      if (ipa_cfg->awb != nullptr) {
+        const esp_ipa_awb_range_t *r = &ipa_cfg->awb->range;
+        ESP_LOGI(TAG, "  awb model=%d range rg=[%.3f,%.3f] bg=[%.3f,%.3f] green=[%u,%u]",
+                 (int) ipa_cfg->awb->model, (double) r->rg_min, (double) r->rg_max,
+                 (double) r->bg_min, (double) r->bg_max, (unsigned) r->green_min,
+                 (unsigned) r->green_max);
       }
     } else {
       ESP_LOGW(TAG, "camera-tuning: SC202CS IPA config not found");
     }
   }
-  // With the sensor kept native the tuning loaded above is Espressif's
-  // stock sc202cs_default.json (esp_cam_sensor default), the same chain the
-  // official esp-video examples use. All ESP-IDF forwarded logs are filtered
-  // to WARN via logger.logs "esp-idf:" in the YAML.
+  // The tuning logged above is the SC202CS file shipped in this component
+  // (components/m5_tab5_camera/sc202cs_default.json), compiled into the
+  // firmware via CONFIG_CAMERA_SC202CS_CUSTOMIZED_IPA_JSON_CONFIGURATION_FILE.
+  // All ESP-IDF forwarded logs are filtered to WARN via logger.logs
+  // "esp-idf:" in the YAML.
 
   // 5. V4L2 capture setup
   // BSP_CAMERA_DEVICE = ESP_VIDEO_MIPI_CSI_DEVICE_NAME = "/dev/video0"

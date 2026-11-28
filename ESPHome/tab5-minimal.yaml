@@ -105,7 +105,10 @@ esp32:
       # 2.x; only the MIPI-specific auto-detect below is real.)
       CONFIG_CAMERA_SC202CS_AUTO_DETECT_MIPI_INTERFACE_SENSOR: "y"
       CONFIG_CAMERA_SC202CS_MIPI_RAW8_1280X720_30FPS: "y"
-      CONFIG_CAMERA_SC202CS_DEFAULT_IPA_JSON_CONFIGURATION_FILE: "y"
+      # IPA tuning file: chosen by the m5_tab5_camera component itself
+      # (DEFAULT=n + CUSTOMIZED=y + PATH=sc202cs_default.json). Do not set
+      # CONFIG_CAMERA_SC202CS_DEFAULT_IPA_JSON_CONFIGURATION_FILE here - it
+      # would re-enable the stock file this component deliberately replaces.
       CONFIG_CAMERA_SC202CS_DIG_GAIN_PRIORITY: "y"
       CONFIG_ESP_VIDEO_ENABLE_MIPI_CSI_VIDEO_DEVICE: "y"
       CONFIG_ESP_VIDEO_ENABLE_ISP_VIDEO_DEVICE: "y"
