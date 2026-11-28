@@ -236,19 +236,6 @@ void ST7121Display::setup() {
   if (err != ESP_OK) return this->smark_failed(LOG_STR("Failed to register callbacks"), err);
 }
 
-void ST7121Display::set_display_on(bool on) {
-  if (this->io_handle_ == nullptr) return;
-  if (on == this->display_on_) return;
-  const int command = on ? LCD_CMD_DISPON : LCD_CMD_DISPOFF;
-  esp_err_t err = esp_lcd_panel_io_tx_param(this->io_handle_, command, nullptr, 0);
-  if (err != ESP_OK) {
-    ESP_LOGW(TAG, "DCS 0x%02X (display %s) failed: %s", command, on ? "on" : "off", esp_err_to_name(err));
-    return;
-  }
-  this->display_on_ = on;
-  ESP_LOGI(TAG, "panel display %s (DCS 0x%02X)", on ? "on" : "off", command);
-}
-
 void ST7121Display::update() {
   if (this->auto_clear_enabled_) this->clear();
   if (this->show_test_card_) this->test_card();

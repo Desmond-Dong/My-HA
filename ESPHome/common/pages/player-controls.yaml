@@ -1,12 +1,17 @@
 # Player Controls Page (media) — full-bleed redesign
 #
-# 1280x720: big cover on the left (exactly ${imageheight} square, so the decoded
-# album art maps 1:1 with no scaling), metadata / progress / transport / volume
-# in a full-height column on the right. Kept widget ids (bound from
+# 1280x720: cover on the left, lyrics under it, metadata / progress / transport
+# / volume in a full-height column on the right. Kept widget ids (bound from
 # tab5-minimal.yaml on_value automations and scripts-media.yaml):
 #   controls_album_art_widget, controls_title_label, controls_artist_label,
 #   controls_toggle_button, controls_previous_button, controls_next_button,
 #   controls_volume_slider, controls_mute_icon
+#
+# The cover is 460 on this page, not ${imageheight} (520): with the 120 px app
+# bar clearance and a two-line lyric block (font_cjk_28 line height is 41 px,
+# so 100 px for the bar) 520 + 100 + 120 does not fit in 720. The decoded art
+# is still 520x520 and the widget is CONTAIN-scaled (see lvgl on_boot), so the
+# art stays sharp.
 lvgl:
   pages:
     - id: player_controls_page
@@ -17,9 +22,9 @@ lvgl:
         - obj:
             id: media_art_frame
             x: 56
-            y: 128
-            width: ${imageheight}
-            height: ${imageheight}
+            y: 120
+            width: 460
+            height: 460
             bg_color: 0x10141A
             bg_opa: COVER
             radius: 24
@@ -35,24 +40,26 @@ lvgl:
                   id: controls_album_art_widget
                   align: CENTER
                   src: fallback_playing_image1
-                  width: ${imageheight}
-                  height: ${imageheight}
+                  width: 460
+                  height: 460
                   # The 360px fallback gets CONTAIN-upscaled to the widget size,
-                  # so smoothing matters here; the runtime art is a 1:1 slot.
+                  # so smoothing matters here; the runtime art is a 520x520 slot
+                  # scaled down to fit this 460 box.
                   antialias: true
                   clickable: true
                   on_click:
                     - script.execute: open_now_playing
 
         # ---------------- lyrics (under the cover) ----------------
-        # Reserved space on the media page: the synced line plus a dimmed
-        # preview of the next line. Shown when lrclib has lyrics for the
-        # track, hidden otherwise (see scripts-lyrics.yaml).
+        # The synced line plus a dimmed preview of the next line. Shown when
+        # lrclib has lyrics for the track, hidden otherwise (see
+        # scripts-lyrics.yaml). Sits BELOW the cover: it used to be at y=508,
+        # which is inside the 520 px cover box, so it was drawn over the art.
         - obj:
             id: lyrics_bar
             x: 56
-            y: 508
-            width: 544
+            y: 592
+            width: 460
             height: 100
             bg_opa: TRANSP
             border_opa: TRANSP
@@ -64,7 +71,7 @@ lvgl:
                   id: lyrics_label
                   x: 0
                   y: 0
-                  width: 544
+                  width: 460
                   text: ""
                   text_color: 0xF2F4F8
                   text_font: font_cjk_28
@@ -75,7 +82,7 @@ lvgl:
                   id: lyrics_next_label
                   x: 0
                   y: 46
-                  width: 544
+                  width: 460
                   text: ""
                   text_color: 0x5A6272
                   text_font: font_cjk_28

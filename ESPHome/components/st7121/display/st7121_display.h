@@ -49,12 +49,6 @@ class ST7121Display : public display::Display {
 
   void update() override;
   void setup() override;
-  // Panel DCS display on/off (0x29 / 0x28). This is what the official M5Stack
-  // ST7121 panel driver (panel_st7121_disp_on_off) and esp-bsp's
-  // bsp_display_enter_sleep() do: the backlight is only half of a real screen
-  // off, the panel itself keeps scanning out the frame buffer otherwise.
-  void set_display_on(bool on);
-  bool is_display_on() const { return this->display_on_; }
   void draw_pixels_at(int x_start, int y_start, int w, int h, const uint8_t *ptr, display::ColorOrder order,
                       display::ColorBitness bitness, bool big_endian, int x_offset, int y_offset, int x_pad) override;
   void draw_pixel_at(int x, int y, Color color) override;
@@ -94,7 +88,6 @@ class ST7121Display : public display::Display {
   esp_lcd_panel_handle_t handle_{};
   esp_lcd_dsi_bus_handle_t bus_handle_{};
   esp_lcd_panel_io_handle_t io_handle_{};
-  bool display_on_{true};
   SemaphoreHandle_t io_lock_{};
   uint8_t *buffer_{nullptr};
   uint16_t x_low_{1};

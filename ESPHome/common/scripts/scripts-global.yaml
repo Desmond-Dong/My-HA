@@ -196,10 +196,11 @@ script:
           condition:
             lambda: 'return id(screen_was_off);'
           then:
-            # Panel scanning is what the official M5 driver's
-            # panel_st7121_disp_on_off() toggles (DCS 0x29); the backlight alone
-            # leaves the panel running.
-            - lambda: 'id(main_display)->set_display_on(true);'
+            # Backlight first: it is the only thing that actually makes the
+            # panel dark. Do NOT send panel DCS 0x28/0x29 from here - the IDF
+            # DSI tx_param path spins in `while (is_cmd_fifo_full)` with no
+            # timeout while the panel is streaming video, which hangs the main
+            # loop (screen dark, backlight on, touch dead).
             - light.turn_on:
                 id: Sled
                 brightness: !lambda 'return id(preferred_screen_brightness);'
@@ -283,9 +284,7 @@ script:
           condition:
             lambda: 'return stage == 3;'
           then:
-            # Screen off in EVERY phase: display DCS 0x28 first (what the
-            # official ST7121 panel driver and esp-bsp bsp_display_enter_sleep
-            # do), then the backlight.
+            # Screen off in EVERY phase.
             - lambda: |-
                 // If stage 1 was skipped (a very short timeout, or a tick
                 // delayed past 2/3) save the current brightness here so the
@@ -294,7 +293,6 @@ script:
                   const float current = id(Sled).remote_values.get_brightness();
                   if (current > 0.01f) id(preferred_screen_brightness) = current;
                 }
-            - lambda: 'id(main_display)->set_display_on(false);'
             - light.turn_off: Sled
             # Belt and braces: if the light entity was already in the off state
             # the call above may skip the output write - drive the PWM to 0
