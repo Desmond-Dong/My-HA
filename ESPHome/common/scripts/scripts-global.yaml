@@ -160,7 +160,7 @@ script:
                 // Scrim behind the app bar so the title stays readable on artwork.
                 if (id(app_bar) != nullptr) {
                   lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x080B0F), 0);
-                  lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_88, 0);
+                  lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_90, 0);
                   lv_obj_set_hidden(id(app_bar), false);
                 }
                 if (id(app_title_label) != nullptr) lv_label_set_text(id(app_title_label), "正在播放");
