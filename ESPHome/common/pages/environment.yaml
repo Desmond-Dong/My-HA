@@ -118,7 +118,7 @@ lvgl:
                   text_font: font_cjk_28
                   text_color: 0x707A8A
                   long_mode: WRAP
-                  text: "数值来自 Home Assistant 天气实体的属性"
+                  text: "数值来自 HA 天气实体"
 
               - obj:
                   x: 660

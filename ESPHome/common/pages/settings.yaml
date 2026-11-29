@@ -1,5 +1,9 @@
-# Settings page: one card with five rows — brightness, volume, standby timeout,
-# screen light switch and screen light colour presets.
+# Settings page: one card with five equal 120 px rows — brightness, volume,
+# standby timeout, screen light switch and screen light colour presets.
+#
+# Every row is centred on its own band (120 / 240 / 360 / 480) and a 1 px
+# divider marks the boundary, so labels, sliders, buttons and values share one
+# baseline grid instead of drifting a few pixels apart.
 lvgl:
   pages:
     - id: settings_page
@@ -24,7 +28,7 @@ lvgl:
               - slider:
                   id: settings_brightness_slider
                   x: 260
-                  y: 48
+                  y: 50
                   width: 700
                   height: 20
                   radius: 10
@@ -53,7 +57,7 @@ lvgl:
               - label:
                   id: settings_brightness_label
                   x: 1000
-                  y: 38
+                  y: 40
                   text_font: font_cjk_28
                   text_color: 0xFFB454
                   text: "--"
@@ -61,20 +65,20 @@ lvgl:
               # ---------- row 2: volume ----------
               - obj:
                   x: 32
-                  y: 124
+                  y: 120
                   width: 1136
                   height: 1
                   styles: row_divider
               - label:
                   x: 32
-                  y: 164
+                  y: 160
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "音量"
               - slider:
                   id: settings_volume_slider
                   x: 260
-                  y: 172
+                  y: 170
                   width: 700
                   height: 20
                   radius: 10
@@ -116,7 +120,7 @@ lvgl:
               - label:
                   id: settings_volume_label
                   x: 1000
-                  y: 162
+                  y: 160
                   text_font: font_cjk_28
                   text_color: 0xFFB454
                   text: "--"
@@ -124,20 +128,20 @@ lvgl:
               # ---------- row 3: standby timeout ----------
               - obj:
                   x: 32
-                  y: 248
+                  y: 240
                   width: 1136
                   height: 1
                   styles: row_divider
               - label:
                   x: 32
-                  y: 288
+                  y: 280
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "待机息屏"
               - button:
                   id: settings_timeout_down
                   x: 260
-                  y: 280
+                  y: 268
                   width: 64
                   height: 64
                   styles: ctrl_btn
@@ -154,7 +158,7 @@ lvgl:
               - label:
                   id: settings_timeout_label
                   x: 348
-                  y: 288
+                  y: 280
                   width: 200
                   text_font: font_cjk_28
                   text_color: 0xFFB454
@@ -162,7 +166,7 @@ lvgl:
               - button:
                   id: settings_timeout_up
                   x: 560
-                  y: 280
+                  y: 268
                   width: 64
                   height: 64
                   styles: ctrl_btn
@@ -178,7 +182,7 @@ lvgl:
                         text: "+"
               - label:
                   x: 660
-                  y: 298
+                  y: 280
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
                   text: "15 - 3600 秒, 逐级 15 秒"
@@ -186,19 +190,20 @@ lvgl:
               # ---------- row 4: screen light switch ----------
               - obj:
                   x: 32
-                  y: 372
+                  y: 360
                   width: 1136
                   height: 1
                   styles: row_divider
               - label:
                   x: 32
-                  y: 412
+                  y: 400
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "屏幕补光"
               - label:
-                  x: 32
-                  y: 450
+                  x: 240
+                  y: 402
+                  width: 780
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
                   text: "整屏 RGB 色片, 不影响界面亮度"
@@ -206,7 +211,7 @@ lvgl:
                   id: screen_light_switch
                   align: TOP_RIGHT
                   x: -32
-                  y: 414
+                  y: 396
                   width: 90
                   height: 48
                   radius: 24
@@ -223,21 +228,21 @@ lvgl:
               # ---------- row 5: screen light colour ----------
               - obj:
                   x: 32
-                  y: 488
+                  y: 480
                   width: 1136
                   height: 1
                   styles: row_divider
               - label:
                   x: 32
-                  y: 506
+                  y: 519
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
                   text: "补光颜色"
 
               - button:
-                  x: 32
-                  y: 536
-                  width: 268
+                  x: 168
+                  y: 512
+                  width: 238
                   height: 56
                   radius: 20
                   bg_color: 0x3A2E1E
@@ -261,9 +266,9 @@ lvgl:
                         text_color: 0xFFD1A0
 
               - button:
-                  x: 312
-                  y: 536
-                  width: 268
+                  x: 418
+                  y: 512
+                  width: 238
                   height: 56
                   radius: 20
                   bg_color: 0x20262E
@@ -287,9 +292,9 @@ lvgl:
                         text_color: 0xE6F0FF
 
               - button:
-                  x: 592
-                  y: 536
-                  width: 268
+                  x: 668
+                  y: 512
+                  width: 238
                   height: 56
                   radius: 20
                   bg_color: 0x182430
@@ -313,9 +318,9 @@ lvgl:
                         text_color: 0xBBD9FF
 
               - button:
-                  x: 872
-                  y: 536
-                  width: 268
+                  x: 918
+                  y: 512
+                  width: 238
                   height: 56
                   radius: 20
                   bg_color: 0x1A1E25

@@ -111,15 +111,16 @@ lvgl:
               - label:
                   id: home_light_value
                   x: 24
-                  y: 72
-                  width: 231
+                  y: 88
+                  width: 240
                   text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
               - label:
-                  align: RIGHT_MID
+                  align: TOP_RIGHT
                   x: -16
+                  y: 22
                   text_font: extra_icon
                   text_color: 0x707A8A
                   text: "\U000F0142"
@@ -154,15 +155,16 @@ lvgl:
               - label:
                   id: home_ac_value
                   x: 24
-                  y: 72
-                  width: 231
+                  y: 88
+                  width: 240
                   text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
               - label:
-                  align: RIGHT_MID
+                  align: TOP_RIGHT
                   x: -16
+                  y: 22
                   text_font: extra_icon
                   text_color: 0x707A8A
                   text: "\U000F0142"
@@ -197,8 +199,8 @@ lvgl:
               - label:
                   id: np_title_label
                   x: 24
-                  y: 70
-                  width: 231
+                  y: 84
+                  width: 240
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
@@ -206,12 +208,19 @@ lvgl:
               - label:
                   id: np_artist_label
                   x: 24
-                  y: 112
-                  width: 231
+                  y: 126
+                  width: 240
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
                   long_mode: SCROLL_CIRCULAR
                   text: ""
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"
 
         # ---- tile 4: environment ----
         - button:
@@ -243,7 +252,7 @@ lvgl:
               - label:
                   id: home_temp_value
                   x: 24
-                  y: 66
+                  y: 88
                   width: 140
                   text_font: montserrat_48
                   text_color: 0xF2F4F8
@@ -251,11 +260,18 @@ lvgl:
               - label:
                   id: home_humi_value
                   x: 176
-                  y: 78
+                  y: 100
                   width: 84
                   text_font: montserrat_32
                   text_color: 0x8A93A3
                   text: "--"
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"
 
         # ---- tile 5: clock ----
         - button:
@@ -287,10 +303,17 @@ lvgl:
               - label:
                   id: clk_tile_value
                   x: 24
-                  y: 72
+                  y: 88
                   text_font: montserrat_48
                   text_color: 0xF2F4F8
                   text: "--:--"
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"
 
         # ---- tile 6: timer ----
         - button:
@@ -322,12 +345,19 @@ lvgl:
               - label:
                   id: timer_tile_value
                   x: 24
-                  y: 72
-                  width: 231
+                  y: 88
+                  width: 240
                   text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "待机"
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"
 
         # ---- tile 7: voice ----
         - button:
@@ -359,12 +389,19 @@ lvgl:
               - label:
                   id: va_tile_value
                   x: 24
-                  y: 72
-                  width: 231
+                  y: 88
+                  width: 240
                   text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "点按说话"
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"
 
         # ---- tile 8: system ----
         - button:
@@ -396,9 +433,16 @@ lvgl:
               - label:
                   id: home_sys_value
                   x: 24
-                  y: 72
-                  width: 231
+                  y: 88
+                  width: 240
                   text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "设备信息"
+              - label:
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 22
+                  text_font: extra_icon
+                  text_color: 0x707A8A
+                  text: "\U000F0142"

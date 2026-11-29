@@ -49,14 +49,14 @@ lvgl:
               - label:
                   id: clk_weekday
                   x: 40
-                  y: 244
+                  y: 248
                   text_font: font_cjk_44
                   text_color: 0xFFB454
                   text: "星期-"
 
               - obj:
                   x: 40
-                  y: 312
+                  y: 320
                   width: 680
                   height: 1
                   styles: row_divider

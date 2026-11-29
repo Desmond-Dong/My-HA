@@ -102,7 +102,7 @@ lvgl:
                   text: "唤醒词"
               - label:
                   x: 32
-                  y: 120
+                  y: 128
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "Okay Nabu"
@@ -122,7 +122,7 @@ lvgl:
                   text: "麦克风"
               - label:
                   x: 32
-                  y: 232
+                  y: 240
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "ES7210 双麦阵列"
@@ -142,7 +142,7 @@ lvgl:
                   text: "输出"
               - label:
                   x: 32
-                  y: 348
+                  y: 356
                   text_font: font_cjk_28
                   text_color: 0xF2F4F8
                   text: "ES8388 扬声器"

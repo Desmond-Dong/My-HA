@@ -63,7 +63,7 @@ lvgl:
               - label:
                   id: ac_temp_label
                   align: TOP_MID
-                  y: 204
+                  y: 222
                   text_font: montserrat_48
                   text_color: 0xF2F4F8
                   text: "24.0 °C"
@@ -72,7 +72,7 @@ lvgl:
               - spinbox:
                   id: temp_spin_box
                   align: TOP_MID
-                  y: 204
+                  y: 222
                   width: 10
                   height: 10
                   hidden: true
@@ -85,9 +85,9 @@ lvgl:
 
               - button:
                   id: ac_temp_down
-                  align: LEFT_MID
-                  x: 64
-                  y: -20
+                  align: TOP_MID
+                  x: -208
+                  y: 220
                   width: 64
                   height: 64
                   styles: ctrl_btn
@@ -113,9 +113,9 @@ lvgl:
 
               - button:
                   id: ac_temp_up
-                  align: RIGHT_MID
-                  x: -64
-                  y: -20
+                  align: TOP_MID
+                  x: 208
+                  y: 220
                   width: 64
                   height: 64
                   styles: ctrl_btn
@@ -194,7 +194,7 @@ lvgl:
               - label:
                   id: ac_room_temp_label
                   x: 32
-                  y: 66
+                  y: 72
                   text_font: montserrat_96
                   text_color: 0xF2F4F8
                   text: "--"
@@ -216,7 +216,7 @@ lvgl:
               - dropdown:
                   id: ac_fan_dd
                   x: 32
-                  y: 250
+                  y: 256
                   width: 336
                   height: 64
                   radius: 20
@@ -316,4 +316,4 @@ lvgl:
                   text_font: font_cjk_28
                   text_color: 0x707A8A
                   long_mode: WRAP
-                  text: "改动立即同步到 Home Assistant"
+                  text: "改动会立即同步到 HA"
