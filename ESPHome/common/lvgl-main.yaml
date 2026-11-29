@@ -10,6 +10,8 @@ lvgl:
     # Page 0 + app bar title/back-button state (the widgets exist by the time
     # lvgl.on_boot fires, which is how dock_update used to run here).
     - script.execute: render_page
+    # Backlight stays dark until the first frames are painted (no boot flash).
+    - script.execute: backlight_boot_on
     # Reflect current hardware state on the settings page sliders.
     - lambda: |-
         // Cover art scaling: the fallback art is 360x360 while the widgets are

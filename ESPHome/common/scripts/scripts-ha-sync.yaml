@@ -312,11 +312,11 @@ script:
               else if (s == "fan_only") { idx = 4; disp = "仅风扇"; }
               else if (s == "off") { idx = 5; disp = "关闭"; }
               else return;
-              if (id(ac_mode_dd) != nullptr) {
-                id(ac_sync_in_progress) = true;
-                lv_dropdown_set_selected(id(ac_mode_dd).obj, idx);
-                id(ac_sync_in_progress) = false;
-              }
+              // No nullptr guard on ac_mode_dd: the widget is statically
+              // allocated, so the comparison is always true (-Waddress).
+              id(ac_sync_in_progress) = true;
+              lv_dropdown_set_selected(id(ac_mode_dd).obj, idx);
+              id(ac_sync_in_progress) = false;
               if (id(ac_state_label) != nullptr) lv_label_set_text(id(ac_state_label), disp);
               id(ha_ac_mode_text) = disp;
               id(update_arc_color)->execute(idx);

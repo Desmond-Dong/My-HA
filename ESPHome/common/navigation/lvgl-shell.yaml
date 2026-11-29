@@ -7,7 +7,7 @@ lvgl:
   top_layer:
     widgets:
       # Full-screen tint used by the RGB "Screen Light" entity (see screen_light_*
-      # template outputs in tab5-minimal.yaml). Must keep this id.
+      # template outputs in m5stack-tab5.yaml). Must keep this id.
       - obj:
           id: screen_light_overlay
           width: 1280

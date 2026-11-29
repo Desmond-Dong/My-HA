@@ -294,21 +294,20 @@ lvgl:
                     bg_color: 0x3A2222
                     bg_opa: COVER
                   on_click:
-                    - if:
-                        condition:
-                          lambda: 'return id(ac_mode_dd) != nullptr;'
-                        then:
-                          - lambda: |-
-                              id(ac_sync_in_progress) = true;
-                              lv_dropdown_set_selected(id(ac_mode_dd).obj, 5);
-                              id(ac_sync_in_progress) = false;
-                          - script.execute:
-                              id: update_arc_color
-                              ac_mode_index: 5
-                          - lvgl.label.update:
-                              id: ac_state_label
-                              text: "关闭"
-                          - lambda: id(set_ac_state)->execute(5);
+                    # No "id(ac_mode_dd) != nullptr" guard: LVGL widgets are
+                    # statically allocated, so that comparison is always true
+                    # (GCC -Waddress) and this page always creates the dropdown.
+                    - lambda: |-
+                        id(ac_sync_in_progress) = true;
+                        lv_dropdown_set_selected(id(ac_mode_dd).obj, 5);
+                        id(ac_sync_in_progress) = false;
+                    - script.execute:
+                        id: update_arc_color
+                        ac_mode_index: 5
+                    - lvgl.label.update:
+                        id: ac_state_label
+                        text: "关闭"
+                    - lambda: id(set_ac_state)->execute(5);
                   widgets:
                     - label:
                         align: CENTER

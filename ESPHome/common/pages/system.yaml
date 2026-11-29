@@ -1,7 +1,7 @@
 # System page: diagnostics (network, uptime, chip temp, battery, camera) + restart.
 #
 # settings_ip_label / settings_uptime_label / settings_temp_label are filled by
-# on_value hooks in tab5-minimal.yaml; the rest is refreshed by the interval below.
+# on_value hooks in m5stack-tab5.yaml; the rest is refreshed by the interval below.
 lvgl:
   pages:
     - id: system_page

@@ -21,7 +21,7 @@
 
 | 配置 | 设备 | 说明 |
 | --- | --- | --- |
-| `ESPHome/tab5-minimal.yaml` | M5Stack Tab5 | HA 触屏中控（LVGL 界面 + Sendspin / Music Assistant 播放器 + 摄像头） |
+| `ESPHome/m5stack-tab5.yaml` | M5Stack Tab5 | HA 触屏中控（LVGL 界面 + Sendspin / Music Assistant 播放器 + 摄像头） |
 | `ESPHome/tab5-display-test.yaml` | M5Stack Tab5 | 屏幕显示测试（st7121 驱动） |
 | `ESPHome/m5stack_dial_media_controller_lvgl.yaml` | M5Stack Dial | 旋钮媒体控制器 |
 | `ESPHome/respeaker-xvf3800.yaml` | ReSpeaker XVF3800 | 语音助手 |

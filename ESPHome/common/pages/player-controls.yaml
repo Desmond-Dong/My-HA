@@ -3,7 +3,7 @@
 # 1280x720: cover on the left at exactly ${imageheight} square (so the decoded
 # album art maps 1:1 with no LVGL scaling at all), lyrics under it, metadata /
 # progress / transport / volume in a full-height column on the right. Kept
-# widget ids (bound from tab5-minimal.yaml on_value automations and
+# widget ids (bound from m5stack-tab5.yaml on_value automations and
 # scripts-media.yaml):
 #   controls_album_art_widget, controls_title_label, controls_artist_label,
 #   controls_toggle_button, controls_previous_button, controls_next_button,

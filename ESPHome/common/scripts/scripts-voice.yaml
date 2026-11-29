@@ -1,6 +1,6 @@
 # Voice assistant UI helpers.
 #
-# The VA pipeline triggers in tab5-minimal.yaml call voice_ui with a state code:
+# The VA pipeline triggers in m5stack-tab5.yaml call voice_ui with a state code:
 #   0 idle, 1 listening, 2 thinking, 3 answering, 4 error
 script:
   - id: voice_ui

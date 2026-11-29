@@ -133,7 +133,7 @@ script:
       - lambda: |-
           id(ui_phase) = phase;
       # No standby_screen_activity here on purpose. A phase change is not a user
-      # interaction: media_player.on_play/on_pause (tab5-minimal.yaml) call this
+      # interaction: media_player.on_play/on_pause (m5stack-tab5.yaml) call this
       # script, and with a busy Music Assistant stream those fire often enough to
       # keep stamping the idle clock, so the screen never dimmed. The clock is
       # stamped at the real input paths instead: touchscreen.on_touch, nav_go,
@@ -283,31 +283,37 @@ script:
                       id: Sled
                       transition_length: 0s
                   - output.turn_off: backlight_output
-            - lambda: |-
-                id(screen_standby_target) = 0;
-                const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
-                const uint32_t idle_ms = millis() - id(screen_activity_ms);
-                // 10 s heartbeat: if the screen stays lit this line says why
-                // (timeout switched off, timer holding it awake, or the clock
-                // being re-stamped).
-                static uint32_t dbg_n = 0;
-                if ((++dbg_n % 10U) == 0U) {
-                  ESP_LOGD("standby", "tick: idle=%us timeout=%us stage=%d en=%d off=%d timer=%d/%d",
-                           (unsigned) (idle_ms / 1000U), (unsigned) (total_ms / 1000U),
-                           id(screen_standby_stage), (int) id(standby_screen_timeout_enabled).state,
-                           (int) id(screen_was_off), (int) id(timer_is_active), (int) id(timer_ringing));
-                }
-                if (!id(standby_screen_timeout_enabled).state) return;
-                if (id(timer_is_active) || id(timer_ringing)) return;
-                if (id(screen_was_off)) return;
-                if (total_ms == 0) return;
-                if (idle_ms >= total_ms) {
-                  id(screen_standby_target) = 3;
-                } else if (idle_ms >= total_ms * 2 / 3) {
-                  id(screen_standby_target) = 2;
-                } else if (idle_ms >= total_ms / 3) {
-                  id(screen_standby_target) = 1;
-                }
+            - if:
+                condition:
+                  lambda: 'return id(ota_in_progress);'
+                then:
+                  - lambda: 'ESP_LOGD("standby", "tick: firmware update in progress, holding screen on");'
+                else:
+                  - lambda: |-
+                      id(screen_standby_target) = 0;
+                      const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
+                      const uint32_t idle_ms = millis() - id(screen_activity_ms);
+                      // 10 s heartbeat: if the screen stays lit this line says why
+                      // (timeout switched off, timer holding it awake, or the clock
+                      // being re-stamped).
+                      static uint32_t dbg_n = 0;
+                      if ((++dbg_n % 10U) == 0U) {
+                        ESP_LOGD("standby", "tick: idle=%us timeout=%us stage=%d en=%d off=%d timer=%d/%d",
+                                 (unsigned) (idle_ms / 1000U), (unsigned) (total_ms / 1000U),
+                                 id(screen_standby_stage), (int) id(standby_screen_timeout_enabled).state,
+                                 (int) id(screen_was_off), (int) id(timer_is_active), (int) id(timer_ringing));
+                      }
+                      if (!id(standby_screen_timeout_enabled).state) return;
+                      if (id(timer_is_active) || id(timer_ringing)) return;
+                      if (id(screen_was_off)) return;
+                      if (total_ms == 0) return;
+                      if (idle_ms >= total_ms) {
+                        id(screen_standby_target) = 3;
+                      } else if (idle_ms >= total_ms * 2 / 3) {
+                        id(screen_standby_target) = 2;
+                      } else if (idle_ms >= total_ms / 3) {
+                        id(screen_standby_target) = 1;
+                      }
             - if:
                 condition:
                   lambda: 'return id(screen_standby_target) > id(screen_standby_stage);'
@@ -375,6 +381,34 @@ script:
             - lambda: |-
                 ESP_LOGI("standby", "panel + backlight off: light=%.2f",
                          id(Sled).remote_values.get_brightness());
+
+  # Backlight comes up dark (light: Sled uses restore_mode ALWAYS_OFF): the DSI
+  # panel is initialised and the first LVGL frames are drawn before anyone
+  # switches the backlight on, otherwise reset shows a white/noise flash while
+  # the framebuffer still holds garbage. 300 ms is enough for LVGL to paint a
+  # full screen; the brightness is the one restored from preferences.
+  - id: backlight_boot_on
+    mode: restart
+    then:
+      - delay: 300ms
+      - light.turn_on:
+          id: Sled
+          brightness: !lambda 'return id(preferred_screen_brightness) < 0.05f ? 0.8f : id(preferred_screen_brightness);'
+          transition_length: 0s
+
+  # OTA aborted or failed: leave the update page and go back to the normal UI.
+  - id: ota_ui_done
+    mode: restart
+    then:
+      - lambda: 'id(ota_in_progress) = false;'
+      # Only re-render if the update page is actually the one on screen (an
+      # abort can also arrive before on_begin switched pages).
+      - if:
+          condition:
+            lambda: 'return id(main_lvgl).get_current_page() == id(ota_page).index;'
+          then:
+            - script.execute: render_page
+      - script.execute: standby_screen_activity
 
   # Home page app-bar title: battery status (falls back to "USB 供电" when the
   # Tab5 runs from the USB-C rail, i.e. voltage below 5 V - same rule the

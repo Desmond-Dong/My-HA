@@ -72,7 +72,7 @@ lvgl:
                   text_font: font_temp_big
 
         # Pairing overlay: shown while a Music Assistant server pairs with this device.
-        # Driven by the sendspin hub automations in tab5-minimal.yaml; the 6-digit code
+        # Driven by the sendspin hub automations in m5stack-tab5.yaml; the 6-digit code
         # goes into pairing_code_label. clickable swallows taps while it is visible.
         - obj:
             id: pairing_overlay

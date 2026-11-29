@@ -1,6 +1,6 @@
 # Voice page: tap-to-talk entry for the Home Assistant voice assistant.
 #
-# The assistant itself is configured in tab5-minimal.yaml (voice_assistant: va).
+# The assistant itself is configured in m5stack-tab5.yaml (voice_assistant: va).
 # This page only starts/stops it and mirrors the pipeline state.
 lvgl:
   pages:

@@ -1,7 +1,7 @@
 # Gravity based screen orientation.
 #
 # The BMI270 is already configured (`motion: platform: bmi270` further down in
-# tab5-minimal.yaml), so this file only adds an orientation sensor plus the
+# m5stack-tab5.yaml), so this file only adds an orientation sensor plus the
 # logic that flips LVGL between the two landscape rotations.
 #
 # Why only two orientations: every page is laid out with absolute pixel

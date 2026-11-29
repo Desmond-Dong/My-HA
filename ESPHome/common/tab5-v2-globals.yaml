@@ -4,6 +4,13 @@ globals:
     restore_value: no
     initial_value: '0'
 
+  # True from ota.on_begin until ota.on_error/on_abort (or the reboot after
+  # on_end). The standby timer uses it to keep the update page on screen.
+  - id: ota_in_progress
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
   - id: light_r
     type: uint8_t
     restore_value: no

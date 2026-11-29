@@ -159,6 +159,7 @@ packages:
   page_system: !include common/pages/system.yaml
   page_boot_sound: !include common/pages/boot-sound.yaml
   page_idle: !include common/pages/idle.yaml
+  page_ota: !include common/pages/ota.yaml
   page_player_controls: !include common/pages/player-controls.yaml
   page_sendspin: !include common/pages/sendspin.yaml
   page_settings: !include common/pages/settings.yaml
@@ -219,7 +220,78 @@ api:
       - lvgl.widget.hide: api_icon_label
 
 ota:
-  platform: esphome
+  - platform: esphome
+    # Firmware update guidance, without the panel flashing through pages.
+    #
+    # Facts (esphome/components/esphome/ota/ota_esphome.cpp): the whole upload
+    # runs inside one OTAComponent::loop() call - receive chunk, esp_ota_write(),
+    # repeat - so the main loop does not run again until the last byte is
+    # written. lv_timer_handler() therefore never runs during the transfer, and
+    # the ota_page has to be pushed to the framebuffer from here with
+    # lv_refr_now() before the write loop starts. on_progress fires at most once
+    # per second (OTA_PROGRESS_INTERVAL_MS) and re-draws only the bar + label.
+    on_begin:
+      - lambda: 'id(ota_in_progress) = true;'
+      # Wake the panel if the idle timeout had already dimmed or blanked it.
+      - if:
+          condition:
+            lambda: 'return id(screen_was_off) || id(screen_timeout_dimmed);'
+          then:
+            - light.turn_on:
+                id: Sled
+                brightness: !lambda 'return id(preferred_screen_brightness);'
+                transition_length: 0s
+            - lambda: |-
+                id(screen_was_off) = false;
+                id(screen_timeout_dimmed) = false;
+                id(screen_standby_stage) = 0;
+      - lvgl.page.show:
+          id: ota_page
+          # No animation: show_page() then uses lv_screen_load() (immediate)
+          # instead of lv_screen_load_anim(), whose 50 ms would need the LVGL
+          # timer that is about to be starved.
+          time: 0ms
+      # The app bar lives in lvgl's top_layer, so it would otherwise stay on top
+      # of the update page (render_page() shows it again on abort/error).
+      - lvgl.widget.hide: app_bar
+      - lambda: |-
+          if (id(ota_progress_bar) != nullptr)
+            lv_bar_set_value(id(ota_progress_bar), 0, LV_ANIM_OFF);
+          if (id(ota_progress_label) != nullptr)
+            lv_label_set_text(id(ota_progress_label), "0 %");
+          // Draw now - the transfer below blocks the main loop.
+          lv_refr_now(id(main_lvgl).get_disp());
+    on_progress:
+      - lambda: |-
+          const int pct = (int) lroundf(x);
+          if (id(ota_progress_bar) != nullptr)
+            lv_bar_set_value(id(ota_progress_bar), pct, LV_ANIM_OFF);
+          if (id(ota_progress_label) != nullptr) {
+            // 16 bytes: "%d %%" with a worst-case int would still fit, so the
+            // compiler stays quiet about a possible truncation.
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%d %%", pct);
+            lv_label_set_text(id(ota_progress_label), buf);
+          }
+          lv_refr_now(id(main_lvgl).get_disp());
+    on_end:
+      # Runs ~100 ms before App.safe_reboot(), so keep it to one draw.
+      - lambda: |-
+          if (id(ota_progress_bar) != nullptr)
+            lv_bar_set_value(id(ota_progress_bar), 100, LV_ANIM_OFF);
+          if (id(ota_progress_label) != nullptr)
+            lv_label_set_text(id(ota_progress_label), "100 %");
+          if (id(ota_stage_label) != nullptr)
+            // Plain ASCII dots: U+2026 is not part of the generated glyph set,
+            // so it would render as a tofu box.
+            lv_label_set_text(id(ota_stage_label), "更新完成，正在重启...");
+          lv_refr_now(id(main_lvgl).get_disp());
+    on_abort:
+      - lambda: 'ESP_LOGW("ota_ui", "update aborted by client");'
+      - script.execute: ota_ui_done
+    on_error:
+      - lambda: 'ESP_LOGE("ota_ui", "update failed, error=%u", (unsigned) x);'
+      - script.execute: ota_ui_done
 
 # M5Stack Tab5 RS-485 (SIT3088): TX=GPIO20 RX=GPIO21 DIR=GPIO34, half-duplex.
 # Web endpoints served by ESPHome's web_server component (port 80, no extra server):
@@ -485,7 +557,10 @@ sensor:
                 lv_label_set_text(id(media_duration_label), "--:--");
               } else {
                 int s = (int) (x / 1000.0f);
-                char buf[12];
+                if (s < 0) s = 0;
+                // 16 bytes: %d:%02d with a worst-case int still fits (the
+                // compiler cannot prove s is small, so a 12-byte buffer warns).
+                char buf[16];
                 snprintf(buf, sizeof(buf), "%d:%02d", s / 60, s % 60);
                 lv_label_set_text(id(media_duration_label), buf);
               }
@@ -515,7 +590,8 @@ sensor:
             float pct = (std::isnan(dur) || dur <= 0.0f) ? 0.0f : std::min(100.0f, x / dur * 100.0f);
             lv_bar_set_value(id(media_progress_bar), pct, LV_ANIM_OFF);
             int s = (int) (x / 1000.0f);
-            char buf[12];
+            if (s < 0) s = 0;
+            char buf[16];
             snprintf(buf, sizeof(buf), "%d:%02d", s / 60, s % 60);
             lv_label_set_text(id(media_elapsed_label), buf);
 
@@ -926,7 +1002,11 @@ light:
     icon: mdi:television
     entity_category: config
     output: backlight_output
-    restore_mode: ALWAYS_ON
+    # OFF at reset on purpose: the panel needs its init sequence and LVGL needs
+    # to paint a frame before the backlight is switched on, otherwise every boot
+    # shows a white/noise flash. script backlight_boot_on turns it on 300 ms
+    # after boot at the brightness stored in preferred_screen_brightness.
+    restore_mode: ALWAYS_OFF
     default_transition_length: 250ms
 
   - platform: rgb
