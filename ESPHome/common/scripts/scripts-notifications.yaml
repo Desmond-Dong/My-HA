@@ -1,0 +1,133 @@
+# Notification banner: Home Assistant pushes messages to the panel.
+#
+# HA side (any automation):
+#   - action: esphome.tab5_ha_hmi_notify_panel
+#     data:
+#       title: "洗衣机"
+#       message: "洗涤完成"
+#
+# Behaviour:
+#   - the newest 3 notifications are kept in a ring (no flash persistence:
+#     notifications are momentary by nature and vanish on reboot);
+#   - the app bar shows an amber count badge while the queue is non-empty,
+#     tapping it raises the banner again;
+#   - the banner shows the newest entry, tapping it dismisses that entry and
+#     reveals the next one, an empty queue hides the banner and the badge;
+#   - the banner auto-hides after 30 s (queue + badge stay);
+#   - it never wakes a dark screen and it is hidden while the OTA page is up,
+#     so it can never cover a firmware update (see standby stage 3 and
+#     ota: on_begin in m5stack-tab5.yaml).
+globals:
+  - id: notif_titles
+    type: std::vector<std::string>
+    restore_value: no
+    initial_value: 'std::vector<std::string>()'
+  - id: notif_msgs
+    type: std::vector<std::string>
+    restore_value: no
+    initial_value: 'std::vector<std::string>()'
+  # When the banner was raised; the 1 s interval below hides it after 30 s.
+  - id: notif_shown_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+script:
+  # App-bar badge: amber pill with the queue length, hidden while empty.
+  - id: notif_refresh_badge
+    then:
+      - lambda: |-
+          const size_t n = id(notif_titles).size();
+          if (id(app_notif_btn) != nullptr)
+            lv_obj_set_hidden(id(app_notif_btn), n == 0);
+          if (id(app_notif_count_label) != nullptr) {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "%u", (unsigned) n);
+            lv_label_set_text(id(app_notif_count_label), buf);
+          }
+
+  # Raise the banner with the newest entry (queue must be non-empty).
+  - id: notif_show_newest
+    then:
+      - lambda: |-
+          const size_t n = id(notif_titles).size();
+          if (n == 0 || id(notif_banner) == nullptr) return;
+          lv_label_set_text(id(notif_title_label), id(notif_titles).back().c_str());
+          // Two lines fit in the 152 px banner; truncate on a UTF-8 codepoint
+          // boundary so no half character is left behind.
+          std::string shown = id(notif_msgs).back();
+          if (shown.size() > 213) {
+            size_t cut = 210;
+            while (cut > 0 && (shown[cut] & 0xC0) == 0x80) cut--;
+            shown = shown.substr(0, cut) + "...";
+          }
+          lv_label_set_text(id(notif_msg_label), shown.c_str());
+          // "剩余 x 条" bottom right: what is still queued including this one.
+          if (id(notif_count_label) != nullptr) {
+            char buf[24];
+            snprintf(buf, sizeof(buf), "剩余 %u 条", (unsigned) n);
+            lv_label_set_text(id(notif_count_label), buf);
+          }
+          id(notif_shown_ms) = millis();
+          lv_obj_set_hidden(id(notif_banner), false);
+      - script.execute: notif_refresh_badge
+
+  # Called by the api action (HA side). Keeps at most 3 entries, oldest drops.
+  - id: notif_push
+    parameters:
+      title: string
+      message: string
+    then:
+      - lambda: |-
+          if (id(notif_titles).size() >= 3) {
+            id(notif_titles).erase(id(notif_titles).begin());
+            id(notif_msgs).erase(id(notif_msgs).begin());
+          }
+          id(notif_titles).push_back(title);
+          id(notif_msgs).push_back(message);
+          ESP_LOGI("notif", "push: %s | %s (queue=%u)", title.c_str(), message.c_str(),
+                   (unsigned) id(notif_titles).size());
+      # Only raise the banner when it can actually be seen: never during an
+      # OTA transfer, never on a dark screen (the badge still counts up, and
+      # the wake click sink would swallow the tap anyway).
+      - if:
+          condition:
+            lambda: 'return !id(ota_in_progress) && !id(screen_was_off);'
+          then:
+            - script.execute: notif_show_newest
+          else:
+            - script.execute: notif_refresh_badge
+
+  # Tap on the banner: dismiss the newest entry, reveal the next one.
+  - id: notif_dismiss
+    then:
+      - lambda: |-
+          if (!id(notif_titles).empty()) {
+            id(notif_titles).pop_back();
+            id(notif_msgs).pop_back();
+          }
+      - if:
+          condition:
+            lambda: 'return id(notif_titles).empty();'
+          then:
+            - lvgl.widget.hide: notif_banner
+            - script.execute: notif_refresh_badge
+          else:
+            - script.execute: notif_show_newest
+
+  # Tap on the app-bar badge.
+  - id: notif_open
+    then:
+      - script.execute: notif_show_newest
+
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(notif_banner) != nullptr
+                  && !lv_obj_has_flag(id(notif_banner), LV_OBJ_FLAG_HIDDEN)
+                  && millis() - id(notif_shown_ms) > 30000;
+          then:
+            - lvgl.widget.hide: notif_banner

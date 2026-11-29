@@ -87,6 +87,29 @@ lvgl:
                   flex_align_cross: CENTER
                   pad_column: 18
                 widgets:
+                  # Notification count. HA pushes via the notify_panel api action
+                  # (see common/scripts/scripts-notifications.yaml); hidden while
+                  # the queue is empty.
+                  - button:
+                      id: app_notif_btn
+                      width: 44
+                      height: 44
+                      radius: 22
+                      bg_color: 0xFFB454
+                      bg_opa: COVER
+                      border_opa: TRANSP
+                      shadow_width: 0
+                      hidden: true
+                      on_click:
+                        - script.execute: notif_open
+                      widgets:
+                        - label:
+                            id: app_notif_count_label
+                            align: CENTER
+                            text: "0"
+                            text_font: montserrat_32
+                            text_color: 0x141008
+
                   # Global shortcut: settings are reachable from every page.
                   - button:
                       id: app_settings_btn
@@ -122,6 +145,66 @@ lvgl:
                       text_color: 0x8A93A3
                       text: "\U000F109B" # mdi:ha-api
 
+      # Notification banner (top layer, under the wake sink). One tap on it
+      # dismisses the newest entry and reveals the next; the queue and the
+      # app-bar badge are managed in common/scripts/scripts-notifications.yaml.
+      - obj:
+          id: notif_banner
+          align: TOP_MID
+          y: 84
+          width: 1200
+          height: 152
+          pad_all: 0
+          bg_color: 0x10141A
+          bg_opa: COVER
+          border_width: 1
+          border_color: 0x2A3240
+          border_opa: COVER
+          radius: 24
+          shadow_width: 0
+          scrollable: false
+          clickable: true
+          hidden: true
+          on_click:
+            - script.execute: notif_dismiss
+          widgets:
+            # amber accent bar on the left edge
+            - obj:
+                x: 0
+                y: 44
+                width: 6
+                height: 64
+                radius: 3
+                bg_color: 0xFFB454
+                bg_opa: COVER
+                border_opa: TRANSP
+                shadow_width: 0
+            - label:
+                id: notif_title_label
+                x: 28
+                y: 14
+                width: 940
+                text_font: font_cjk_28
+                text_color: 0xF2F4F8
+                long_mode: SCROLL_CIRCULAR
+                text: ""
+            - label:
+                id: notif_count_label
+                align: TOP_RIGHT
+                x: -28
+                y: 14
+                text_font: font_cjk_28
+                text_color: 0x707A8A
+                text: ""
+            - label:
+                id: notif_msg_label
+                x: 28
+                y: 60
+                width: 1144
+                text_font: font_cjk_28
+                text_color: 0x9AA6B4
+                long_mode: WRAP
+                text: ""
 
       # Full-screen click sink, shown while the panel is off and for a short
       # grace window after the wake (see standby_screen_activity). The first

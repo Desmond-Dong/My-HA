@@ -390,6 +390,9 @@ script:
             # any touch must only wake the screen, never act on the page that
             # comes back underneath it (see wake_swallow).
             - lvgl.widget.show: wake_swallow
+            # Same moment: pull the notification banner so the wake screen is
+            # clean (the queue and the app-bar badge survive).
+            - lvgl.widget.hide: notif_banner
             - lambda: |-
                 ESP_LOGI("standby", "panel + backlight off: light=%.2f",
                          id(Sled).remote_values.get_brightness());

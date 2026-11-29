@@ -174,6 +174,7 @@ packages:
   scripts_dashboard: !include common/scripts/scripts-dashboard.yaml
   scripts_lyrics: !include common/scripts/scripts-lyrics.yaml
   scripts_orientation: !include common/scripts/scripts-orientation.yaml
+  scripts_notifications: !include common/scripts/scripts-notifications.yaml
 
 esp32_hosted:
   variant: esp32c6
@@ -211,6 +212,20 @@ api:
   # USE_API_HOMEASSISTANT_STATES automatically. Turn it on explicitly, otherwise
   # subscribe_home_assistant_state() is compiled out and the HA sync fails to build.
   homeassistant_states: true
+  # HA -> panel push channel. Call from any HA automation:
+  #   - action: esphome.tab5_ha_hmi_notify_panel
+  #     data: {title: "洗衣机", message: "洗涤完成"}
+  # Shows the notification banner + app-bar badge (scripts-notifications.yaml).
+  actions:
+    - action: notify_panel
+      variables:
+        title: string
+        message: string
+      then:
+        - script.execute:
+            id: notif_push
+            title: !lambda 'return title;'
+            message: !lambda 'return message;'
   on_client_connected: 
     then:
       - lvgl.widget.show: api_icon_label
@@ -257,6 +272,7 @@ ota:
       # Same for the wake click sink: if the update began while the panel was
       # off, it would black out the whole progress screen.
       - lvgl.widget.hide: wake_swallow
+      - lvgl.widget.hide: notif_banner
       - lambda: |-
           if (id(ota_progress_bar) != nullptr)
             lv_bar_set_value(id(ota_progress_bar), 0, LV_ANIM_OFF);
