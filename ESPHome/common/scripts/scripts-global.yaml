@@ -266,6 +266,23 @@ script:
                 then:
                   - script.execute: standby_screen_activity
           else:
+            # Self-heal + evidence: while the panel is supposed to be off, look
+            # at what the light entity thinks its brightness is. If something
+            # turned it back on (HA, a stray restore, a lost PWM write) the log
+            # says so and the backlight is forced off again. If this line never
+            # appears and the panel is still lit, the SoC pin is not what keeps
+            # the panel glowing.
+            - if:
+                condition:
+                  lambda: 'return id(screen_was_off) && id(Sled).remote_values.get_brightness() > 0.02f;'
+                then:
+                  - lambda: |-
+                      ESP_LOGW("standby", "screen should be off but light=%.2f - forcing backlight off",
+                               id(Sled).remote_values.get_brightness());
+                  - light.turn_off:
+                      id: Sled
+                      transition_length: 0s
+                  - output.turn_off: backlight_output
             - lambda: |-
                 id(screen_standby_target) = 0;
                 const uint32_t total_ms = (uint32_t) (id(standby_screen_timeout_seconds).state * 1000.0f);
@@ -342,14 +359,22 @@ script:
                   const float current = id(Sled).remote_values.get_brightness();
                   if (current > 0.01f) id(preferred_screen_brightness) = current;
                 }
-            - light.turn_off: Sled
+            - light.turn_off:
+                id: Sled
+                # 0 s: no fade. The default 250 ms fade keeps writing
+                # intermediate levels to the output *after* the off command
+                # below, and a fade that is interrupted (page switch, LVGL
+                # blocking) may never write the final 0.
+                transition_length: 0s
             # Belt and braces: if the light entity was already in the off state
             # the call above may skip the output write - drive the PWM to 0
             # directly so the backlight is guaranteed dark.
             - output.turn_off: backlight_output
             - lambda: 'id(screen_was_off) = true;'
             - lvgl.page.show: black_page
-            - logger.log: "standby: panel + backlight off"
+            - lambda: |-
+                ESP_LOGI("standby", "panel + backlight off: light=%.2f",
+                         id(Sled).remote_values.get_brightness());
 
   # Home page app-bar title: battery status (falls back to "USB 供电" when the
   # Tab5 runs from the USB-C rail, i.e. voltage below 5 V - same rule the

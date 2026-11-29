@@ -871,10 +871,23 @@ esp_ldo:
 
 
 output:
+  # Panel backlight. Facts from the official M5 Tab5 BSP
+  # (platforms/tab5/components/m5stack_tab5/m5stack_tab5.c +
+  # include/bsp/m5stack_tab5.h): BSP_LCD_BACKLIGHT is GPIO22 and the BSP drives
+  # it with LEDC low-speed timer 0 / channel 1 at 5 kHz, 12 bit.
+  #
+  # The camera component needs LEDC low-speed timer 0 / channel 0 for the
+  # 24 MHz SC202CS XCLK on GPIO36. ESPHome assigns an `output: ledc` without an
+  # explicit channel to channel 0 (timer 0), which collides with that XCLK
+  # setup: the camera re-divides timer 0 to 24 MHz / 1 bit, so every backlight
+  # duty we write afterwards lands in a timer whose resolution is 1 bit (all
+  # non-zero levels look like 100 %). Channel 2 maps to timer 1
+  # (timer = (channel % 8) / 2) and keeps the two independent.
   - platform: ledc
     pin: GPIO22
     id: backlight_output
-    frequency: 1000Hz
+    channel: 2
+    frequency: 5000Hz
 
   - platform: template
     id: screen_light_red_output

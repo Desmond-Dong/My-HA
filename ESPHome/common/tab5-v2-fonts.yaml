@@ -1,5 +1,5 @@
 font:
-  - file: "common/fonts/materialdesignicons-webfont.ttf"
+  - file: "fonts/materialdesignicons-webfont.ttf"
     id: extra_icon
     size: 48
     bpp: 2
@@ -329,12 +329,12 @@ font:
     size: 30
     glyphs: "°CF"
 
-  - file: common/fonts/DSEG7ClassicMini-Bold.ttf
+  - file: fonts/DSEG7ClassicMini-Bold.ttf
     id: font_7seg
     size: 50
     glyphs: "0123456789:- "
 
-  - file: common/fonts/materialdesignicons-webfont.ttf
+  - file: fonts/materialdesignicons-webfont.ttf
     id: font_mdi_weather
     size: 76
     glyphs:
@@ -350,7 +350,7 @@ font:
       - "\U000F0599" # sunny
       - "\U000F059D" # windy
 
-  - file: common/fonts/materialdesignicons-webfont.ttf
+  - file: fonts/materialdesignicons-webfont.ttf
     id: font_mdi_controls
     size: 44
     glyphs:
@@ -453,7 +453,7 @@ font:
       - "ＹＺ［＼］＾＿｀ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ｛｜｝～￠￡￢￣￤￥￦"
 
   # Bigger transport glyphs for the media page play/pause + skip buttons.
-  - file: "common/fonts/materialdesignicons-webfont.ttf"
+  - file: "fonts/materialdesignicons-webfont.ttf"
     id: font_mdi_transport
     size: 64
     bpp: 2
