@@ -69,7 +69,7 @@ lvgl:
                   text_color: 0x8A93A3
                   text: "--"
               - label:
-                  x: 26
+                  x: 24
                   y: 140
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
@@ -78,7 +78,7 @@ lvgl:
                   align: RIGHT_MID
                   x: -22
                   text_font: extra_icon
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   text: "\U000F0142"
 
         # ---- tile 1: light ----
@@ -89,7 +89,7 @@ lvgl:
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -110,18 +110,18 @@ lvgl:
                   text: "灯光"
               - label:
                   id: home_light_value
-                  x: 84
-                  y: 62
-                  width: 118
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  x: 24
+                  y: 72
+                  width: 231
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
               - label:
                   align: RIGHT_MID
                   x: -16
                   text_font: extra_icon
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   text: "\U000F0142"
 
         # ---- tile 2: climate ----
@@ -132,7 +132,7 @@ lvgl:
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -153,18 +153,18 @@ lvgl:
                   text: "空调"
               - label:
                   id: home_ac_value
-                  x: 84
-                  y: 62
-                  width: 118
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  x: 24
+                  y: 72
+                  width: 231
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
               - label:
                   align: RIGHT_MID
                   x: -16
                   text_font: extra_icon
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   text: "\U000F0142"
 
         # ---- tile 3: media ----
@@ -175,7 +175,7 @@ lvgl:
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -221,7 +221,7 @@ lvgl:
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -243,16 +243,16 @@ lvgl:
               - label:
                   id: home_temp_value
                   x: 24
-                  y: 70
-                  width: 120
-                  text_font: montserrat_32
+                  y: 66
+                  width: 140
+                  text_font: montserrat_48
                   text_color: 0xF2F4F8
                   text: "--"
               - label:
                   id: home_humi_value
-                  x: 150
-                  y: 70
-                  width: 100
+                  x: 176
+                  y: 78
+                  width: 84
                   text_font: montserrat_32
                   text_color: 0x8A93A3
                   text: "--"
@@ -260,12 +260,12 @@ lvgl:
         # ---- tile 5: clock ----
         - button:
             x: 40
-            y: 502
+            y: 504
             width: 279
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -287,7 +287,7 @@ lvgl:
               - label:
                   id: clk_tile_value
                   x: 24
-                  y: 76
+                  y: 72
                   text_font: montserrat_48
                   text_color: 0xF2F4F8
                   text: "--:--"
@@ -295,12 +295,12 @@ lvgl:
         # ---- tile 6: timer ----
         - button:
             x: 347
-            y: 502
+            y: 504
             width: 279
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -322,22 +322,22 @@ lvgl:
               - label:
                   id: timer_tile_value
                   x: 24
-                  y: 76
+                  y: 72
                   width: 231
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "待机"
 
         # ---- tile 7: voice ----
         - button:
             x: 654
-            y: 502
+            y: 504
             width: 279
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -359,22 +359,22 @@ lvgl:
               - label:
                   id: va_tile_value
                   x: 24
-                  y: 76
+                  y: 72
                   width: 231
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "点按说话"
 
         # ---- tile 8: system ----
         - button:
             x: 961
-            y: 502
+            y: 504
             width: 279
             height: 176
             styles: tile
             pressed:
-              bg_color: 0x1E242E
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute:
@@ -396,9 +396,9 @@ lvgl:
               - label:
                   id: home_sys_value
                   x: 24
-                  y: 76
+                  y: 72
                   width: 231
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "设备信息"

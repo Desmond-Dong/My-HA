@@ -31,7 +31,7 @@ lvgl:
                   border_opa: COVER
                   shadow_width: 0
                   pressed:
-                    bg_color: 0x2C3442
+                    bg_color: 0x2A3240
                     bg_opa: COVER
                   on_click:
                     - if:
@@ -54,16 +54,16 @@ lvgl:
               - label:
                   id: va_state_label
                   align: TOP_MID
-                  y: 336
+                  y: 330
                   width: 700
-                  text_font: font_cjk_28
+                  text_font: font_cjk_44
                   text_color: 0xF2F4F8
                   text_align: CENTER
                   text: "点一下开始说话"
 
               - label:
                   align: TOP_MID
-                  y: 390
+                  y: 414
                   width: 660
                   text_font: font_cjk_28
                   text_color: 0x8A93A3
@@ -75,7 +75,7 @@ lvgl:
                   align: BOTTOM_MID
                   y: -40
                   text_font: font_cjk_28
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   text: "语音经由 Home Assistant 处理"
 
         # ---- right: info ----
@@ -152,6 +152,6 @@ lvgl:
                   y: 470
                   width: 336
                   text_font: font_cjk_28
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   long_mode: WRAP
                   text: "回答播放时会自动压低音乐音量"

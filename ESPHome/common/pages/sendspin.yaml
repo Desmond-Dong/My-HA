@@ -60,7 +60,7 @@ lvgl:
             bg_opa: 95%
             border_color: 0xFFB454
             border_width: 2
-            radius: 18
+            radius: 20
             scrollable: false
             hidden: true
             widgets:
@@ -93,7 +93,7 @@ lvgl:
                   y: 140
                   text: "音乐助手配对"
                   text_color: 0xF2F4F8
-                  text_font: font_cjk_28
+                  text_font: font_cjk_44
               - label:
                   id: pairing_hint_label
                   align: CENTER

@@ -20,15 +20,15 @@ lvgl:
               - label:
                   id: ac_state_label
                   x: 32
-                  y: 26
-                  text_font: font_cjk_28
+                  y: 20
+                  text_font: font_cjk_44
                   text_color: 0xFFB454
                   text: "关"
 
               - arc:
                   id: ac_arc
                   align: TOP_MID
-                  y: 82
+                  y: 92
                   width: 320
                   height: 320
                   arc_width: 24
@@ -248,7 +248,7 @@ lvgl:
                   width: 336
                   height: 76
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -283,13 +283,7 @@ lvgl:
                   y: 432
                   width: 336
                   height: 76
-                  radius: 22
-                  bg_color: 0x241A1A
-                  bg_opa: COVER
-                  border_width: 1
-                  border_color: 0x4A2A2A
-                  border_opa: COVER
-                  shadow_width: 0
+                  styles: danger_btn
                   pressed:
                     bg_color: 0x3A2222
                     bg_opa: COVER
@@ -320,6 +314,6 @@ lvgl:
                   y: 528
                   width: 336
                   text_font: font_cjk_28
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   long_mode: WRAP
                   text: "改动立即同步到 Home Assistant"

@@ -24,7 +24,7 @@ lvgl:
             align: TOP_MID
             y: 150
             text: "正在更新固件"
-            text_color: 0xFFFFFF
+            text_color: 0xF2F4F8
             text_font: font_cjk_44
 
         - bar:
@@ -37,25 +37,25 @@ lvgl:
             min_value: 0
             max_value: 100
             value: 0
-            bg_color: 0x1C222C
+            bg_color: 0x222833
             bg_opa: COVER
             indicator:
               radius: 12
-              bg_color: 0x2196F3
+              bg_color: 0xFFB454
 
         - label:
             id: ota_progress_label
             align: CENTER
-            y: 56
+            y: 58
             text: "0 %"
-            text_color: 0xB0BEC5
-            text_font: font_cjk_28
+            text_color: 0xF2F4F8
+            text_font: font_cjk_44
 
         - label:
             align: BOTTOM_MID
             y: -150
             text: "请勿断电或重启设备"
-            text_color: 0xFFB300
+            text_color: 0xFFB454
             text_font: font_cjk_28
 
         - label:
@@ -63,7 +63,7 @@ lvgl:
             align: BOTTOM_MID
             y: -100
             text: "传输完成后设备会自动重启"
-            text_color: 0x78909C
+            text_color: 0x8A93A3
             text_font: font_cjk_28
 
         # Sets expectations for the unavoidable artifact: while esp_ota_write()
@@ -75,5 +75,5 @@ lvgl:
             align: BOTTOM_MID
             y: -52
             text: "写入闪存时屏幕可能短暂闪烁，属正常现象"
-            text_color: 0x546E7A
+            text_color: 0x707A8A
             text_font: font_cjk_28

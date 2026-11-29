@@ -49,16 +49,16 @@ lvgl:
                     - label:
                         id: light_main_label
                         x: 112
-                        y: 42
+                        y: 30
                         width: 380
-                        text_font: font_cjk_28
+                        text_font: font_cjk_44
                         text_color: 0xF2F4F8
                         long_mode: SCROLL_CIRCULAR
                         text: "灯光"
                     - label:
                         id: light_bright_label
                         x: 112
-                        y: 88
+                        y: 100
                         text_font: font_cjk_28
                         text_color: 0x8A93A3
                         text: "关"
@@ -181,13 +181,7 @@ lvgl:
                   y: 458
                   width: 336
                   height: 96
-                  radius: 24
-                  bg_color: 0x241A1A
-                  bg_opa: COVER
-                  border_width: 1
-                  border_color: 0x4A2A2A
-                  border_opa: COVER
-                  shadow_width: 0
+                  styles: danger_btn
                   pressed:
                     bg_color: 0x3A2222
                     bg_opa: COVER
@@ -229,7 +223,7 @@ lvgl:
                   width: 162
                   height: 84
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -253,7 +247,7 @@ lvgl:
                   width: 162
                   height: 84
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -277,7 +271,7 @@ lvgl:
                   width: 162
                   height: 84
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -300,11 +294,7 @@ lvgl:
                   y: 162
                   width: 162
                   height: 84
-                  bg_color: 0xFFB454
-                  bg_opa: COVER
-                  border_opa: TRANSP
-                  radius: 22
-                  shadow_width: 0
+                  styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
                     bg_opa: COVER
@@ -323,7 +313,7 @@ lvgl:
                         align: CENTER
                         text: "100%"
                         text_font: montserrat_48
-                        text_color: 0x10141A
+                        text_color: 0x141008
 
               - obj:
                   x: 32
@@ -345,7 +335,7 @@ lvgl:
                   width: 336
                   height: 72
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -376,7 +366,7 @@ lvgl:
                   width: 336
                   height: 72
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -407,7 +397,7 @@ lvgl:
                   width: 336
                   height: 72
                   styles: ctrl_btn
-                  radius: 22
+                  radius: 24
                   on_click:
                     - if:
                         condition:

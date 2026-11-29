@@ -18,15 +18,15 @@ lvgl:
               - label:
                   id: timer_status_label
                   x: 32
-                  y: 26
-                  text_font: font_cjk_28
+                  y: 16
+                  text_font: font_cjk_44
                   text_color: 0xFFB454
                   text: "待机"
 
               - label:
                   id: timer_countdown
                   x: 32
-                  y: 70
+                  y: 84
                   text_font: montserrat_96
                   text_color: 0xF2F4F8
                   text: "0:00"
@@ -41,7 +41,7 @@ lvgl:
                   min_value: 0
                   max_value: 100
                   value: 0
-                  bg_color: 0x1C222C
+                  bg_color: 0x222833
                   bg_opa: COVER
                   indicator:
                     radius: 7
@@ -120,11 +120,7 @@ lvgl:
                   y: 330
                   width: 162
                   height: 96
-                  bg_color: 0xFFB454
-                  bg_opa: COVER
-                  border_opa: TRANSP
-                  radius: 24
-                  shadow_width: 0
+                  styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
                     bg_opa: COVER
@@ -137,14 +133,14 @@ lvgl:
                         align: CENTER
                         text: "+15"
                         text_font: montserrat_48
-                        text_color: 0x10141A
+                        text_color: 0x141008
 
               - label:
                   x: 32
                   y: 470
                   width: 696
                   text_font: font_cjk_28
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   long_mode: WRAP
                   text: "计时期间屏幕不会自动熄灭; 响铃后点「停止」结束。"
 
@@ -170,11 +166,7 @@ lvgl:
                   y: 76
                   width: 336
                   height: 140
-                  bg_color: 0xFFB454
-                  bg_opa: COVER
-                  border_opa: TRANSP
-                  radius: 26
-                  shadow_width: 0
+                  styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
                     bg_opa: COVER
@@ -185,8 +177,8 @@ lvgl:
                         id: timer_toggle_label
                         align: CENTER
                         text: "开始 / 暂停"
-                        text_font: font_cjk_28
-                        text_color: 0x10141A
+                        text_font: font_cjk_44
+                        text_color: 0x141008
 
               - button:
                   id: timer_reset_btn
@@ -194,13 +186,7 @@ lvgl:
                   y: 240
                   width: 336
                   height: 96
-                  radius: 24
-                  bg_color: 0x241A1A
-                  bg_opa: COVER
-                  border_width: 1
-                  border_color: 0x4A2A2A
-                  border_opa: COVER
-                  shadow_width: 0
+                  styles: danger_btn
                   pressed:
                     bg_color: 0x3A2222
                     bg_opa: COVER

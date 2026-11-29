@@ -171,7 +171,7 @@ lvgl:
                   y: 330
                   width: 516
                   text_font: font_cjk_28
-                  text_color: 0x3A4250
+                  text_color: 0x707A8A
                   long_mode: WRAP
                   text: "计数器每 5 秒刷新一次"
 
@@ -179,16 +179,10 @@ lvgl:
         - button:
             id: settings_restart_btn
             x: 40
-            y: 500
+            y: 496
             width: 1200
-            height: 108
-            radius: 26
-            bg_color: 0x241A1A
-            bg_opa: COVER
-            border_width: 1
-            border_color: 0x4A2A2A
-            border_opa: COVER
-            shadow_width: 0
+            height: 144
+            styles: danger_btn
             pressed:
               bg_color: 0x3A2222
               bg_opa: COVER
@@ -197,15 +191,15 @@ lvgl:
             widgets:
               - label:
                   x: 40
-                  y: 26
-                  text_font: font_cjk_28
+                  y: 30
+                  text_font: font_cjk_44
                   text_color: 0xFF8A8A
                   text: "重启设备"
               - label:
                   x: 40
-                  y: 62
+                  y: 102
                   text_font: font_cjk_28
-                  text_color: 0x8A6A6A
+                  text_color: 0xC98A8A
                   text: "重启后需要几秒重新连接 Home Assistant"
 
 # Live diagnostics: battery %, WiFi RSSI, camera pipeline counters.

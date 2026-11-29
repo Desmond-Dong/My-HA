@@ -87,7 +87,7 @@ lvgl:
                   y: 46
                   width: ${imageheight}
                   text: ""
-                  text_color: 0x5A6272
+                  text_color: 0x707A8A
                   text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   bg_opa: TRANSP
@@ -191,7 +191,7 @@ lvgl:
             border_width: 0
             shadow_width: 0
             pressed:
-              bg_color: 0xFFB454
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_previous
@@ -223,7 +223,7 @@ lvgl:
                   id: controls_toggle_icon
                   align: CENTER
                   text: "\U000F040A" # play (swap to pause from media_player on_play)
-                  text_color: 0x10141A
+                  text_color: 0x141008
                   text_font: font_mdi_transport
 
         - button:
@@ -238,7 +238,7 @@ lvgl:
             border_width: 0
             shadow_width: 0
             pressed:
-              bg_color: 0xFFB454
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_next
@@ -321,7 +321,7 @@ lvgl:
             border_width: 0
             shadow_width: 0
             pressed:
-              bg_color: 0xFFB454
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_volume_down
@@ -346,7 +346,7 @@ lvgl:
             border_width: 0
             shadow_width: 0
             pressed:
-              bg_color: 0xFFB454
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_mute
@@ -370,7 +370,7 @@ lvgl:
             border_width: 0
             shadow_width: 0
             pressed:
-              bg_color: 0xFFB454
+              bg_color: 0x2A3240
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_volume_up

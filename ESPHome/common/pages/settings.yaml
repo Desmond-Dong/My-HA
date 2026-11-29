@@ -239,7 +239,7 @@ lvgl:
                   y: 536
                   width: 268
                   height: 56
-                  radius: 18
+                  radius: 20
                   bg_color: 0x3A2E1E
                   bg_opa: COVER
                   border_width: 1
@@ -265,7 +265,7 @@ lvgl:
                   y: 536
                   width: 268
                   height: 56
-                  radius: 18
+                  radius: 20
                   bg_color: 0x20262E
                   bg_opa: COVER
                   border_width: 1
@@ -291,7 +291,7 @@ lvgl:
                   y: 536
                   width: 268
                   height: 56
-                  radius: 18
+                  radius: 20
                   bg_color: 0x182430
                   bg_opa: COVER
                   border_width: 1
@@ -317,7 +317,7 @@ lvgl:
                   y: 536
                   width: 268
                   height: 56
-                  radius: 18
+                  radius: 20
                   bg_color: 0x1A1E25
                   bg_opa: COVER
                   border_width: 1

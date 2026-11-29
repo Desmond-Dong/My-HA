@@ -91,8 +91,8 @@ lvgl:
                   - button:
                       id: app_settings_btn
                       styles: icon_btn
-                      width: 52
-                      height: 52
+                      width: 56
+                      height: 56
                       on_click:
                         - script.execute:
                             id: nav_go
