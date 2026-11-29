@@ -1,5 +1,5 @@
-# Environment page: indoor temperature / humidity with a comfort verdict, plus
-# a full-height outdoor weather rail.
+# Environment page: indoor temperature / humidity (with a comfort verdict) and the
+# outdoor weather card with humidity, pressure and wind.
 #
 # Indoor values come from the "室内温度实体 / 室内湿度实体" text entities and the
 # weather card from "目标天气实体" (all in scripts-ha-sync.yaml).
@@ -7,274 +7,182 @@ lvgl:
   pages:
     - id: environment_page
       scrollable: false
-      bg_color: 0x080B0F
-      bg_grad_color: 0x05070A
-      bg_grad_dir: VER
+      bg_color: 0x0B0E11
       widgets:
         # ---- indoor temperature ----
         - obj:
-            x: 32
-            y: 96
-            width: 392
+            x: 40
+            y: 88
+            width: 580
             height: 280
-            styles: hero_amber
+            styles: card
+            pad_all: 0
             widgets:
-              - obj:
-                  x: 24
-                  y: 22
-                  width: 56
-                  height: 56
-                  styles: badge_amber
-                  clickable: false
-                  scrollable: false
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: extra_icon
-                        text_color: 0xFFB454
-                        text: "\U000F050F"
-
               - label:
-                  x: 92
-                  y: 20
+                  x: 32
+                  y: 30
+                  text_font: extra_icon
+                  text_color: 0xFFB454
+                  text: "\U000F050F"
+              - label:
+                  x: 96
+                  y: 40
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "室内温度"
-
               - label:
                   id: env_temp_big
-                  x: 24
-                  y: 100
-                  width: 344
+                  x: 32
+                  y: 104
                   text_font: montserrat_96
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
-
-              - label:
-                  x: 26
-                  y: 230
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "舒适区间 20 - 26 °C"
 
         # ---- indoor humidity ----
         - obj:
-            x: 445
-            y: 96
-            width: 390
+            x: 660
+            y: 88
+            width: 580
             height: 280
-            styles: hero_sky
+            styles: card
+            pad_all: 0
             widgets:
-              - obj:
-                  x: 24
-                  y: 22
-                  width: 56
-                  height: 56
-                  styles: badge_sky
-                  clickable: false
-                  scrollable: false
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: extra_icon
-                        text_color: 0x5AC8FA
-                        text: "\U000F058E"
-
               - label:
-                  x: 92
-                  y: 20
+                  x: 32
+                  y: 30
+                  text_font: extra_icon
+                  text_color: 0x4CC2FF
+                  text: "\U000F058E"
+              - label:
+                  x: 96
+                  y: 40
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "室内湿度"
-
               - label:
                   id: env_humi_big
-                  x: 24
-                  y: 100
-                  width: 344
+                  x: 32
+                  y: 104
                   text_font: montserrat_96
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
-
-              - label:
-                  x: 26
-                  y: 230
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "舒适区间 40 - 60 %"
-
-        # ---- comfort verdict ----
-        - obj:
-            x: 32
-            y: 396
-            width: 803
-            height: 292
-            styles: card
-            widgets:
-              - obj:
-                  x: 24
-                  y: 24
-                  width: 56
-                  height: 56
-                  styles: badge_mint
-                  clickable: false
-                  scrollable: false
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: extra_icon
-                        text_color: 0x4CD6A0
-                        text: "\U000F050F"
-
-              - label:
-                  x: 92
-                  y: 22
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
-                  text: "体感评估"
-
               - label:
                   id: env_comfort_label
-                  x: 24
-                  y: 96
-                  width: 720
+                  align: BOTTOM_RIGHT
+                  x: -32
+                  y: -26
                   text_font: font_cjk_44
-                  text_color: 0x4CD6A0
+                  text_color: 0xFFB454
                   text: "—"
 
-              - label:
-                  x: 26
-                  y: 166
-                  width: 740
-                  text_font: font_cjk_28
-                  text_color: 0x9AA6B4
-                  text: "由室内温度与湿度共同判断, 数值变化后自动更新"
-
-              - obj:
-                  x: 24
-                  y: 220
-                  width: 236
-                  height: 48
-                  styles: chip
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: font_cjk_28
-                        text_color: 0x9AA6B4
-                        text: "温度 20-26°C"
-              - obj:
-                  x: 274
-                  y: 220
-                  width: 236
-                  height: 48
-                  styles: chip
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: font_cjk_28
-                        text_color: 0x9AA6B4
-                        text: "湿度 40-60%"
-
-        # ---- outdoor weather rail ----
+        # ---- outdoor weather ----
         - obj:
-            x: 858
-            y: 96
-            width: 390
-            height: 592
-            styles: hero_mint
+            x: 40
+            y: 392
+            width: 1200
+            height: 288
+            styles: card
+            pad_all: 0
             widgets:
               - label:
-                  x: 26
+                  x: 32
                   y: 26
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0x8A93A3
                   text: "室外天气"
-
               - label:
                   id: env_weather_icon
-                  x: 26
-                  y: 72
+                  x: 40
+                  y: 66
                   text_font: font_mdi_weather
-                  text_color: 0x4CD6A0
+                  text_color: 0xFFB454
                   text: "\U000F0599"
-
               - label:
                   id: env_weather_text
-                  x: 116
-                  y: 78
-                  width: 250
-                  text_font: font_cjk_44
-                  text_color: 0xF4F7FB
-                  long_mode: SCROLL_CIRCULAR
+                  x: 170
+                  y: 74
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
                   text: "--"
-
               - label:
                   id: env_weather_temp
-                  x: 24
-                  y: 170
-                  width: 340
-                  text_font: montserrat_96
-                  text_color: 0xF4F7FB
+                  x: 170
+                  y: 116
+                  text_font: montserrat_48
+                  text_color: 0x8A93A3
                   text: "--"
+              - label:
+                  x: 40
+                  y: 214
+                  width: 540
+                  text_font: font_cjk_28
+                  text_color: 0x707A8A
+                  long_mode: WRAP
+                  text: "数值来自 Home Assistant 天气实体的属性"
 
               - obj:
-                  x: 26
-                  y: 296
-                  width: 338
-                  height: 1
-                  styles: divider
+                  x: 660
+                  y: 40
+                  width: 1
+                  height: 208
+                  styles: row_divider
 
+              # humidity / pressure / wind
               - label:
-                  x: 26
-                  y: 320
+                  x: 700
+                  y: 36
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "湿度"
               - label:
                   id: env_weather_humidity
                   align: TOP_RIGHT
-                  x: -26
-                  y: 320
+                  x: -36
+                  y: 36
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
 
+              - obj:
+                  x: 700
+                  y: 84
+                  width: 464
+                  height: 1
+                  styles: row_divider
+
               - label:
-                  x: 26
-                  y: 404
+                  x: 700
+                  y: 100
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "气压"
               - label:
                   id: env_weather_pressure
                   align: TOP_RIGHT
-                  x: -26
-                  y: 404
+                  x: -36
+                  y: 100
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
 
+              - obj:
+                  x: 700
+                  y: 148
+                  width: 464
+                  height: 1
+                  styles: row_divider
+
               - label:
-                  x: 26
-                  y: 488
+                  x: 700
+                  y: 164
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "风速"
               - label:
                   id: env_weather_wind
                   align: TOP_RIGHT
-                  x: -26
-                  y: 488
+                  x: -36
+                  y: 164
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
-
-              - label:
-                  x: 26
-                  y: 546
-                  width: 338
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "数据来自 HA 天气实体"

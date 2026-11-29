@@ -7,7 +7,7 @@ lvgl:
         - label:
             align: CENTER
             text: "已连接"
-            text_color: 0xF4F7FB
+            text_color: 0xF2F4F8
             text_font: font_cjk_28
             width: 230
             long_mode: WRAP

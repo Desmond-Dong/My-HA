@@ -1,61 +1,44 @@
-# Settings page: display controls on the left, audio + screen-light colour on
-# the right. Every control keeps its original id / automation.
+# Settings page: one card with five rows — brightness, volume, standby timeout,
+# screen light switch and screen light colour presets.
 lvgl:
   pages:
     - id: settings_page
       scrollable: false
-      bg_color: 0x080B0F
-      bg_grad_color: 0x05070A
-      bg_grad_dir: VER
+      bg_color: 0x0B0E11
       widgets:
         - obj:
-            x: 32
-            y: 96
-            width: 760
-            height: 592
+            x: 40
+            y: 88
+            width: 1200
+            height: 600
             styles: card
+            pad_all: 0
             widgets:
+              # ---------- row 1: brightness ----------
               - label:
                   x: 32
-                  y: 26
+                  y: 40
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
-                  text: "显示"
-
-              # ---------- brightness ----------
-              - label:
-                  x: 32
-                  y: 70
-                  text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "屏幕亮度"
-              - label:
-                  id: settings_brightness_label
-                  align: TOP_RIGHT
-                  x: -32
-                  y: 62
-                  text_font: font_cjk_44
-                  text_color: 0xFFB454
-                  text: "--"
               - slider:
                   id: settings_brightness_slider
-                  x: 32
-                  y: 148
-                  width: 696
-                  height: 24
-                  radius: 12
+                  x: 260
+                  y: 48
+                  width: 700
+                  height: 20
+                  radius: 10
                   min_value: 5
                   max_value: 100
                   value: 100
-                  bg_color: 0x1D242F
+                  bg_color: 0x222833
                   bg_opa: COVER
                   indicator:
-                    radius: 12
+                    radius: 10
                     bg_color: 0xFFB454
                   knob:
-                    bg_color: 0xF4F7FB
-                    pad_all: -6
+                    bg_color: 0xF2F4F8
+                    pad_all: -4
                   on_value:
                     - lvgl.label.update:
                         id: settings_brightness_label
@@ -67,159 +50,47 @@ lvgl:
                         id: Sled
                         brightness: !lambda 'return x / 100.0f;'
                     - lambda: 'id(preferred_screen_brightness) = x / 100.0f;'
-
-              - obj:
-                  x: 32
-                  y: 206
-                  width: 696
-                  height: 1
-                  styles: divider
-
-              # ---------- standby timeout ----------
               - label:
-                  x: 32
-                  y: 232
+                  id: settings_brightness_label
+                  x: 1000
+                  y: 38
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
-                  text: "待机息屏"
-              - label:
-                  id: settings_timeout_label
-                  x: 32
-                  y: 274
-                  width: 300
-                  text_font: font_cjk_44
                   text_color: 0xFFB454
                   text: "--"
-              - button:
-                  id: settings_timeout_down
-                  x: 552
-                  y: 262
-                  width: 72
-                  height: 72
-                  styles: ctrl_btn
-                  on_click:
-                    - number.set:
-                        id: standby_screen_timeout_seconds
-                        value: !lambda 'return std::max(15.0f, id(standby_screen_timeout_seconds).state - 15.0f);'
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: montserrat_48
-                        text_color: 0xF4F7FB
-                        text: "-"
-              - button:
-                  id: settings_timeout_up
-                  x: 632
-                  y: 262
-                  width: 72
-                  height: 72
-                  styles: ctrl_btn
-                  on_click:
-                    - number.set:
-                        id: standby_screen_timeout_seconds
-                        value: !lambda 'return std::min(3600.0f, id(standby_screen_timeout_seconds).state + 15.0f);'
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: montserrat_48
-                        text_color: 0xF4F7FB
-                        text: "+"
-              - label:
-                  x: 32
-                  y: 344
-                  width: 500
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "15 - 3600 秒, 逐级 15 秒"
 
+              # ---------- row 2: volume ----------
               - obj:
                   x: 32
-                  y: 392
-                  width: 696
+                  y: 124
+                  width: 1136
                   height: 1
-                  styles: divider
-
-              # ---------- screen light switch ----------
+                  styles: row_divider
               - label:
                   x: 32
-                  y: 418
+                  y: 164
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
-                  text: "屏幕补光"
-              - label:
-                  x: 32
-                  y: 458
-                  width: 560
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "整屏 RGB 色片, 不影响界面亮度"
-              - switch:
-                  id: screen_light_switch
-                  align: TOP_RIGHT
-                  x: -32
-                  y: 418
-                  width: 96
-                  height: 52
-                  radius: 26
-                  bg_color: 0x1D242F
-                  indicator:
-                    bg_color: 0x1D242F
-                  knob:
-                    bg_color: 0xF4F7FB
-                    pad_all: 2
-                  checked:
-                    bg_color: 0xFFB454
-                  on_value:
-                    - if:
-                        condition:
-                          lambda: 'return x;'
-                        then:
-                          - light.turn_on: screen_light
-                        else:
-                          - light.turn_off: screen_light
-
-        - obj:
-            x: 808
-            y: 96
-            width: 440
-            height: 592
-            styles: card
-            widgets:
-              # ---------- volume ----------
-              - label:
-                  x: 32
-                  y: 26
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0xF2F4F8
                   text: "音量"
-              - label:
-                  id: settings_volume_label
-                  align: TOP_RIGHT
-                  x: -32
-                  y: 54
-                  text_font: font_cjk_44
-                  text_color: 0xFFB454
-                  text: "--"
               - slider:
                   id: settings_volume_slider
-                  x: 32
-                  y: 128
-                  width: 376
-                  height: 24
-                  radius: 12
-                  # Matches the speaker pipeline's volume_min: 0.3.
+                  x: 260
+                  y: 172
+                  width: 700
+                  height: 20
+                  radius: 10
+                  # Matches the speaker pipeline's volume_min: 0.3 — anything lower
+                  # would be clamped by the media player and desync the label.
                   min_value: 30
                   max_value: 100
                   value: 50
-                  bg_color: 0x1D242F
+                  bg_color: 0x222833
                   bg_opa: COVER
                   indicator:
-                    radius: 12
+                    radius: 10
                     bg_color: 0xFFB454
                   knob:
-                    bg_color: 0xF4F7FB
-                    pad_all: -6
+                    bg_color: 0xF2F4F8
+                    pad_all: -4
                   on_value:
                     - lvgl.label.update:
                         id: settings_volume_label
@@ -230,6 +101,8 @@ lvgl:
                     - media_player.volume_set:
                         id: external_media_player
                         volume: !lambda 'return x / 100.0f;'
+                    # Moving this slider is an explicit volume choice, so drop a
+                    # software mute and restore the speaker icon accordingly.
                     - if:
                         condition:
                           lambda: 'return id(is_muted);'
@@ -240,28 +113,132 @@ lvgl:
                               if (id(controls_mute_icon) != nullptr) {
                                 lv_label_set_text(id(controls_mute_icon), "\U000F04C3");
                               }
+              - label:
+                  id: settings_volume_label
+                  x: 1000
+                  y: 162
+                  text_font: font_cjk_28
+                  text_color: 0xFFB454
+                  text: "--"
 
+              # ---------- row 3: standby timeout ----------
               - obj:
                   x: 32
-                  y: 186
-                  width: 376
+                  y: 248
+                  width: 1136
                   height: 1
-                  styles: divider
-
-              # ---------- screen light colour ----------
+                  styles: row_divider
               - label:
                   x: 32
-                  y: 204
+                  y: 288
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0xF2F4F8
+                  text: "待机息屏"
+              - button:
+                  id: settings_timeout_down
+                  x: 260
+                  y: 280
+                  width: 64
+                  height: 64
+                  styles: ctrl_btn
+                  on_click:
+                    - number.set:
+                        id: standby_screen_timeout_seconds
+                        value: !lambda 'return std::max(15.0f, id(standby_screen_timeout_seconds).state - 15.0f);'
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+                        text: "-"
+              - label:
+                  id: settings_timeout_label
+                  x: 348
+                  y: 288
+                  width: 200
+                  text_font: font_cjk_28
+                  text_color: 0xFFB454
+                  text: "--"
+              - button:
+                  id: settings_timeout_up
+                  x: 560
+                  y: 280
+                  width: 64
+                  height: 64
+                  styles: ctrl_btn
+                  on_click:
+                    - number.set:
+                        id: standby_screen_timeout_seconds
+                        value: !lambda 'return std::min(3600.0f, id(standby_screen_timeout_seconds).state + 15.0f);'
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: montserrat_48
+                        text_color: 0xF2F4F8
+                        text: "+"
+              - label:
+                  x: 660
+                  y: 298
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "15 - 3600 秒, 逐级 15 秒"
+
+              # ---------- row 4: screen light switch ----------
+              - obj:
+                  x: 32
+                  y: 372
+                  width: 1136
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 412
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "屏幕补光"
+              - label:
+                  x: 32
+                  y: 450
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "整屏 RGB 色片, 不影响界面亮度"
+              - switch:
+                  id: screen_light_switch
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 414
+                  width: 90
+                  height: 48
+                  radius: 24
+                  bg_color: 0x222833
+                  on_value:
+                    - if:
+                        condition:
+                          lambda: 'return x;'
+                        then:
+                          - light.turn_on: screen_light
+                        else:
+                          - light.turn_off: screen_light
+
+              # ---------- row 5: screen light colour ----------
+              - obj:
+                  x: 32
+                  y: 488
+                  width: 1136
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 506
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
                   text: "补光颜色"
 
               - button:
                   x: 32
-                  y: 252
-                  width: 180
-                  height: 64
+                  y: 536
+                  width: 268
+                  height: 56
                   radius: 20
                   bg_color: 0x3A2E1E
                   bg_opa: COVER
@@ -284,10 +261,10 @@ lvgl:
                         text_color: 0xFFD1A0
 
               - button:
-                  x: 228
-                  y: 252
-                  width: 180
-                  height: 64
+                  x: 312
+                  y: 536
+                  width: 268
+                  height: 56
                   radius: 20
                   bg_color: 0x20262E
                   bg_opa: COVER
@@ -310,10 +287,10 @@ lvgl:
                         text_color: 0xE6F0FF
 
               - button:
-                  x: 32
-                  y: 332
-                  width: 180
-                  height: 64
+                  x: 592
+                  y: 536
+                  width: 268
+                  height: 56
                   radius: 20
                   bg_color: 0x182430
                   bg_opa: COVER
@@ -336,10 +313,10 @@ lvgl:
                         text_color: 0xBBD9FF
 
               - button:
-                  x: 228
-                  y: 332
-                  width: 180
-                  height: 64
+                  x: 872
+                  y: 536
+                  width: 268
+                  height: 56
                   radius: 20
                   bg_color: 0x1A1E25
                   bg_opa: COVER
@@ -354,13 +331,4 @@ lvgl:
                         align: CENTER
                         text: "关闭补光"
                         text_font: font_cjk_28
-                        text_color: 0x9AA6B4
-
-              - label:
-                  x: 32
-                  y: 430
-                  width: 376
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  long_mode: WRAP
-                  text: "补光只改变屏幕的整体色温, 不改变界面亮度。"
+                        text_color: 0x8A93A3

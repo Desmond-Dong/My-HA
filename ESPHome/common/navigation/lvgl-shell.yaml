@@ -1,8 +1,8 @@
 # LVGL shell: screen tint overlay + shared app bar
 #
-# The app bar is one translucent strip with a hairline bottom edge. Left: back
-# target + 44 px page title. Right: a battery pill (icon + live status) and the
-# link/gear targets. Pages start at y=96 and never repeat this chrome.
+# There is no side rail and no bottom dock any more. The home page is a launcher
+# grid; every sub page gets its title and back button from this top-layer bar, so
+# the page layouts themselves start at y=88 and do not repeat navigation chrome.
 lvgl:
   top_layer:
     widgets:
@@ -17,22 +17,19 @@ lvgl:
           hidden: true
           clickable: false
 
+      # App bar: back button + page title on the left, status icons on the right.
+      # Shown on every page; the back button is hidden on the home page.
       - obj:
           id: app_bar
           align: TOP_MID
           width: 1280
-          height: 88
+          height: 72
           pad_left: 32
           pad_right: 32
-          pad_top: 16
+          pad_top: 10
           pad_bottom: 0
-          bg_color: 0x0A0D12
-          bg_opa: 82%
-          border_width: 1
-          border_side: BOTTOM
-          border_color: 0x1C232D
-          border_opa: COVER
-          radius: 0
+          bg_opa: TRANSP
+          border_opa: TRANSP
           scrollable: false
           layout:
             type: FLEX
@@ -41,7 +38,7 @@ lvgl:
             flex_align_cross: CENTER
           widgets:
             - obj:
-                width: 760
+                width: 660
                 height: 56
                 pad_all: 0
                 bg_opa: TRANSP
@@ -67,14 +64,15 @@ lvgl:
                             align: CENTER
                             text: "\U000F0141" # mdi:chevron-left
                             text_font: extra_icon
-                            text_color: 0xF4F7FB
+                            text_color: 0xF2F4F8
 
                   - label:
                       id: app_title_label
+                      # Set by render_page: battery status on the home page,
+                      # page titles everywhere else.
                       text: ""
-                      text_font: font_cjk_44
-                      text_color: 0xF4F7FB
-                      text_letter_space: 1
+                      text_font: font_cjk_28
+                      text_color: 0xF2F4F8
 
             - obj:
                 height: 56
@@ -87,46 +85,8 @@ lvgl:
                   flex_flow: ROW
                   flex_align_main: END
                   flex_align_cross: CENTER
-                  pad_column: 16
+                  pad_column: 18
                 widgets:
-                  # Battery / USB pill: icon + live status in one chip.
-                  - obj:
-                      id: app_status_pill
-                      styles: chip
-                      width: 196
-                      height: 52
-                      layout:
-                        type: FLEX
-                        flex_flow: ROW
-                        flex_align_main: CENTER
-                        flex_align_cross: CENTER
-                        pad_column: 4
-                      widgets:
-                        - label:
-                            id: pwr_bat_icon_label
-                            text_font: extra_icon
-                            text_color: 0x9AA6B4
-                            text: "\U000F06A5" # mdi:power-plug
-                        - label:
-                            id: app_battery_label
-                            width: 128
-                            text_font: font_cjk_28
-                            text_color: 0x9AA6B4
-                            text: "--"
-
-                  - label:
-                      id: wifi_icon_label
-                      hidden: true
-                      text_font: extra_icon
-                      text_color: 0x9AA6B4
-                      text: "\U000F05A9" # mdi:wifi
-                  - label:
-                      id: api_icon_label
-                      hidden: true
-                      text_font: extra_icon
-                      text_color: 0x9AA6B4
-                      text: "\U000F109B" # mdi:ha-api
-
                   # Global shortcut: settings are reachable from every page.
                   - button:
                       id: app_settings_btn
@@ -142,4 +102,22 @@ lvgl:
                             align: CENTER
                             text: "\U000F0493" # mdi:cog
                             text_font: extra_icon
-                            text_color: 0x9AA6B4
+                            text_color: 0x8A93A3
+
+                  - label:
+                      id: pwr_bat_icon_label
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F06A5" # mdi:power-plug (USB-C, no battery)
+                  - label:
+                      id: wifi_icon_label
+                      hidden: true
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F05A9" # mdi:wifi
+                  - label:
+                      id: api_icon_label
+                      hidden: true
+                      text_font: extra_icon
+                      text_color: 0x8A93A3
+                      text: "\U000F109B" # mdi:ha-api

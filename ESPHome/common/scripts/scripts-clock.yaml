@@ -10,7 +10,7 @@ script:
           // Home tile + clock page: HH:MM every second (cheap, LVGL only repaints
           // the labels that are actually visible).
           snprintf(buf, sizeof(buf), "%02d:%02d", t.hour, t.minute);
-          if (id(time_label) != nullptr) lv_label_set_text(id(time_label), buf);
+          if (id(clk_tile_value) != nullptr) lv_label_set_text(id(clk_tile_value), buf);
           if (id(clk_time) != nullptr) lv_label_set_text(id(clk_time), buf);
 
           if (id(clk_second_bar) != nullptr)

@@ -1,22 +1,22 @@
-# Light page: hero with live brightness, wide slider, master actions and
-# presets. The entity ID comes from the "目标灯光实体" text entity
-# (scripts-ha-sync.yaml); every action is guarded so an empty binding never
-# sends a bad HA command.
+# Light page: on/off, live brightness, wide slider, brightness presets and colour
+# temperature presets.
+#
+# The entity ID comes from the "目标灯光实体" text entity (scripts-ha-sync.yaml);
+# every action is guarded so an empty binding never sends a bad HA command.
 lvgl:
   pages:
     - id: light_page
       scrollable: false
-      bg_color: 0x080B0F
-      bg_grad_color: 0x05070A
-      bg_grad_dir: VER
+      bg_color: 0x0B0E11
       widgets:
-        # ---- hero: name, live %, slider, master actions ----
+        # ---- left: state + slider + master on/off ----
         - obj:
-            x: 32
-            y: 96
+            x: 40
+            y: 88
             width: 760
             height: 592
-            styles: hero_amber
+            styles: card
+            pad_all: 0
             widgets:
               # Tapping the header toggles the light.
               - obj:
@@ -39,39 +39,28 @@ lvgl:
                               data:
                                 entity_id: !lambda return id(target_light_entity).state;
                   widgets:
-                    - obj:
+                    - label:
+                        id: light_icon_label
                         x: 32
-                        y: 28
-                        width: 72
-                        height: 72
-                        styles: badge_amber
-                        clickable: false
-                        scrollable: false
-                        widgets:
-                          - label:
-                              id: light_icon_label
-                              align: CENTER
-                              text_font: extra_icon_64
-                              text_color: 0xFFB454
-                              text: "\U000F18DE"
-
+                        y: 32
+                        text_font: extra_icon_64
+                        text_color: 0x8A93A3
+                        text: "\U000F18DE"
                     - label:
                         id: light_main_label
-                        x: 124
-                        y: 32
-                        width: 420
+                        x: 112
+                        y: 30
+                        width: 380
                         text_font: font_cjk_44
-                        text_color: 0xF4F7FB
+                        text_color: 0xF2F4F8
                         long_mode: SCROLL_CIRCULAR
                         text: "灯光"
-
                     - label:
                         id: light_bright_label
-                        x: 126
+                        x: 112
                         y: 100
-                        width: 300
                         text_font: font_cjk_28
-                        text_color: 0x9AA6B4
+                        text_color: 0x8A93A3
                         text: "关"
 
               - switch:
@@ -79,17 +68,10 @@ lvgl:
                   align: TOP_RIGHT
                   x: -32
                   y: 44
-                  width: 96
-                  height: 52
-                  radius: 26
-                  bg_color: 0x1D242F
-                  indicator:
-                    bg_color: 0x1D242F
-                  knob:
-                    bg_color: 0xF4F7FB
-                    pad_all: 2
-                  checked:
-                    bg_color: 0xFFB454
+                  width: 90
+                  height: 48
+                  radius: 24
+                  bg_color: 0x222833
                   on_value:
                     - if:
                         condition:
@@ -113,37 +95,35 @@ lvgl:
 
               - label:
                   id: light_page_percent
-                  x: 36
-                  y: 166
+                  x: 32
+                  y: 162
                   text_font: montserrat_96
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "0%"
-
               - label:
-                  x: 40
-                  y: 300
+                  x: 330
+                  y: 240
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0x8A93A3
                   text: "当前亮度"
 
               - slider:
                   id: light_slider
-                  x: 40
+                  x: 32
                   y: 356
-                  width: 680
-                  height: 28
-                  radius: 14
+                  width: 696
+                  height: 20
+                  radius: 10
                   min_value: 0
                   max_value: 255
-                  bg_color: 0x1D242F
+                  bg_color: 0x222833
                   bg_opa: COVER
                   indicator:
-                    radius: 14
+                    radius: 10
                     bg_color: 0xFFB454
                   knob:
-                    bg_color: 0xF4F7FB
-                    pad_all: -6
+                    bg_color: 0xF2F4F8
+                    pad_all: -4
                   on_release:
                     - if:
                         condition:
@@ -166,61 +146,19 @@ lvgl:
                           return std::to_string(percent) + "%";
 
               - label:
-                  x: 40
-                  y: 398
+                  x: 32
+                  y: 400
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "0"
-              - label:
-                  x: 330
-                  y: 398
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "50"
-              - label:
-                  align: TOP_RIGHT
-                  x: -40
-                  y: 398
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "100"
+                  text_color: 0x8A93A3
+                  text: "拖动圆点调整, 松手后发送到 Home Assistant"
 
               - button:
                   x: 32
-                  y: 452
+                  y: 458
                   width: 336
-                  height: 88
-                  styles: danger_btn
-                  pressed:
-                    bg_color: 0x3A2022
-                    bg_grad_color: 0x3A2022
-                    bg_opa: COVER
-                  on_click:
-                    - if:
-                        condition:
-                          lambda: 'return !id(target_light_entity).state.empty();'
-                        then:
-                          - homeassistant.action:
-                              action: light.turn_off
-                              data:
-                                entity_id: !lambda return id(target_light_entity).state;
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text: "全关"
-                        text_font: font_cjk_44
-                        text_color: 0xFF7B72
-
-              - button:
-                  x: 392
-                  y: 452
-                  width: 336
-                  height: 88
-                  styles: accent_btn
-                  pressed:
-                    bg_color: 0xFFC978
-                    bg_grad_color: 0xFFC978
-                    bg_opa: COVER
+                  height: 96
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -235,43 +173,57 @@ lvgl:
                     - label:
                         align: CENTER
                         text: "全亮"
-                        text_font: font_cjk_44
-                        text_color: 0x161008
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
 
-              - label:
-                  x: 40
-                  y: 548
-                  width: 680
-                  text_font: font_cjk_28
-                  text_color: 0x9AA6B4
-                  text: "拖动圆点调整亮度, 松手后发送到 Home Assistant"
+              - button:
+                  x: 392
+                  y: 458
+                  width: 336
+                  height: 96
+                  styles: danger_btn
+                  pressed:
+                    bg_color: 0x3A2222
+                    bg_opa: COVER
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return !id(target_light_entity).state.empty();'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_off
+                              data:
+                                entity_id: !lambda return id(target_light_entity).state;
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "全关"
+                        text_font: font_cjk_28
+                        text_color: 0xFF8A8A
 
-        # ---- presets + colour temperature ----
+        # ---- right: presets ----
         - obj:
-            x: 808
-            y: 96
-            width: 440
+            x: 840
+            y: 88
+            width: 400
             height: 592
             styles: card
+            pad_all: 0
             widgets:
               - label:
                   x: 32
                   y: 24
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0x8A93A3
                   text: "亮度预设"
 
               - button:
                   x: 32
-                  y: 72
-                  width: 180
-                  height: 88
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  y: 66
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -287,18 +239,15 @@ lvgl:
                         align: CENTER
                         text: "25%"
                         text_font: montserrat_48
-                        text_color: 0xF4F7FB
+                        text_color: 0xF2F4F8
 
               - button:
-                  x: 228
-                  y: 72
-                  width: 180
-                  height: 88
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  x: 206
+                  y: 66
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -314,18 +263,15 @@ lvgl:
                         align: CENTER
                         text: "50%"
                         text_font: montserrat_48
-                        text_color: 0xF4F7FB
+                        text_color: 0xF2F4F8
 
               - button:
                   x: 32
-                  y: 176
-                  width: 180
-                  height: 88
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  y: 162
+                  width: 162
+                  height: 84
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -341,17 +287,16 @@ lvgl:
                         align: CENTER
                         text: "75%"
                         text_font: montserrat_48
-                        text_color: 0xF4F7FB
+                        text_color: 0xF2F4F8
 
               - button:
-                  x: 228
-                  y: 176
-                  width: 180
-                  height: 88
+                  x: 206
+                  y: 162
+                  width: 162
+                  height: 84
                   styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
-                    bg_grad_color: 0xFFC978
                     bg_opa: COVER
                   on_click:
                     - if:
@@ -368,33 +313,29 @@ lvgl:
                         align: CENTER
                         text: "100%"
                         text_font: montserrat_48
-                        text_color: 0x161008
+                        text_color: 0x141008
 
               - obj:
                   x: 32
-                  y: 286
-                  width: 376
+                  y: 272
+                  width: 336
                   height: 1
-                  styles: divider
+                  styles: row_divider
 
               - label:
                   x: 32
-                  y: 300
+                  y: 292
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0x8A93A3
                   text: "色温"
 
               - button:
                   x: 32
-                  y: 348
-                  width: 376
-                  height: 68
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  y: 336
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -406,19 +347,9 @@ lvgl:
                                 entity_id: !lambda return id(target_light_entity).state;
                                 color_temp_kelvin: "2700"
                   widgets:
-                    - obj:
-                        align: LEFT_MID
-                        x: 24
-                        width: 16
-                        height: 16
-                        radius: 999
-                        bg_color: 0xFFD1A0
-                        bg_opa: COVER
-                        border_opa: TRANSP
-                        shadow_width: 0
                     - label:
                         align: LEFT_MID
-                        x: 56
+                        x: 24
                         text: "暖光"
                         text_font: font_cjk_28
                         text_color: 0xFFD1A0
@@ -427,18 +358,15 @@ lvgl:
                         x: -24
                         text: "2700K"
                         text_font: font_cjk_28
-                        text_color: 0x9AA6B4
+                        text_color: 0x8A93A3
 
               - button:
                   x: 32
-                  y: 424
-                  width: 376
-                  height: 68
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  y: 420
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -450,39 +378,26 @@ lvgl:
                                 entity_id: !lambda return id(target_light_entity).state;
                                 color_temp_kelvin: "4000"
                   widgets:
-                    - obj:
-                        align: LEFT_MID
-                        x: 24
-                        width: 16
-                        height: 16
-                        radius: 999
-                        bg_color: 0xF4F7FB
-                        bg_opa: COVER
-                        border_opa: TRANSP
-                        shadow_width: 0
                     - label:
                         align: LEFT_MID
-                        x: 56
+                        x: 24
                         text: "中性"
                         text_font: font_cjk_28
-                        text_color: 0xF4F7FB
+                        text_color: 0xF2F4F8
                     - label:
                         align: RIGHT_MID
                         x: -24
                         text: "4000K"
                         text_font: font_cjk_28
-                        text_color: 0x9AA6B4
+                        text_color: 0x8A93A3
 
               - button:
                   x: 32
-                  y: 500
-                  width: 376
-                  height: 68
-                  styles: ghost_btn
-                  pressed:
-                    bg_color: 0x28323F
-                    bg_grad_color: 0x28323F
-                    bg_opa: COVER
+                  y: 504
+                  width: 336
+                  height: 72
+                  styles: ctrl_btn
+                  radius: 24
                   on_click:
                     - if:
                         condition:
@@ -494,19 +409,9 @@ lvgl:
                                 entity_id: !lambda return id(target_light_entity).state;
                                 color_temp_kelvin: "6500"
                   widgets:
-                    - obj:
-                        align: LEFT_MID
-                        x: 24
-                        width: 16
-                        height: 16
-                        radius: 999
-                        bg_color: 0xC9E4FF
-                        bg_opa: COVER
-                        border_opa: TRANSP
-                        shadow_width: 0
                     - label:
                         align: LEFT_MID
-                        x: 56
+                        x: 24
                         text: "冷白"
                         text_font: font_cjk_28
                         text_color: 0xC9E4FF
@@ -515,4 +420,4 @@ lvgl:
                         x: -24
                         text: "6500K"
                         text_font: font_cjk_28
-                        text_color: 0x9AA6B4
+                        text_color: 0x8A93A3

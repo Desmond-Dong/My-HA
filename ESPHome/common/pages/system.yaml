@@ -6,245 +6,200 @@ lvgl:
   pages:
     - id: system_page
       scrollable: false
-      bg_color: 0x080B0F
-      bg_grad_color: 0x05070A
-      bg_grad_dir: VER
+      bg_color: 0x0B0E11
       widgets:
-        # ---- network + runtime strip ----
+        # ---- left: network + runtime ----
         - obj:
-            x: 32
-            y: 96
-            width: 760
-            height: 264
+            x: 40
+            y: 88
+            width: 580
+            height: 388
             styles: card
+            pad_all: 0
             widgets:
               - label:
                   x: 32
-                  y: 24
+                  y: 26
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
+                  text_color: 0x8A93A3
                   text: "网络与运行"
+              - obj:
+                  x: 32
+                  y: 74
+                  width: 516
+                  height: 1
+                  styles: row_divider
 
               - label:
                   x: 32
-                  y: 76
-                  text_font: extra_icon
-                  text_color: 0x9AA6B4
-                  text: "\U000F05A9" # mdi:wifi
-              - label:
-                  x: 32
-                  y: 136
+                  y: 100
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "IP 地址"
               - label:
                   id: settings_ip_label
                   x: 32
-                  y: 182
-                  width: 216
+                  y: 138
+                  width: 516
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   long_mode: SCROLL_CIRCULAR
                   text: "--"
 
               - obj:
-                  x: 280
-                  y: 76
-                  width: 1
-                  height: 156
-                  styles: divider
-
+                  x: 32
+                  y: 196
+                  width: 516
+                  height: 1
+                  styles: row_divider
               - label:
-                  x: 308
-                  y: 76
-                  text_font: extra_icon
-                  text_color: 0x9AA6B4
-                  text: "\U000F0150" # mdi:clock-outline
-              - label:
-                  x: 308
-                  y: 136
+                  x: 32
+                  y: 220
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "运行时间"
               - label:
                   id: settings_uptime_label
-                  x: 308
-                  y: 182
-                  width: 200
+                  x: 32
+                  y: 258
+                  width: 516
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
 
               - obj:
-                  x: 536
-                  y: 76
-                  width: 1
-                  height: 156
-                  styles: divider
-
+                  x: 32
+                  y: 312
+                  width: 516
+                  height: 1
+                  styles: row_divider
               - label:
-                  x: 564
-                  y: 76
-                  text_font: extra_icon
-                  text_color: 0x9AA6B4
-                  text: "\U000F050F" # mdi:thermometer
-              - label:
-                  x: 564
-                  y: 136
+                  x: 32
+                  y: 332
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
+                  text_color: 0x8A93A3
                   text: "芯片温度"
               - label:
                   id: settings_temp_label
-                  x: 564
-                  y: 182
-                  width: 164
+                  align: RIGHT_MID
+                  x: -32
                   text_font: font_cjk_28
-                  text_color: 0xF4F7FB
+                  text_color: 0xF2F4F8
                   text: "--"
 
-        # ---- power ----
+        # ---- right: power + camera ----
         - obj:
-            x: 808
-            y: 96
-            width: 432
-            height: 264
-            styles: hero_sky
+            x: 660
+            y: 88
+            width: 580
+            height: 388
+            styles: card
+            pad_all: 0
             widgets:
               - label:
                   x: 32
-                  y: 16
+                  y: 26
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
-                  text: "电源"
+                  text_color: 0x8A93A3
+                  text: "电源与相机"
+              - obj:
+                  x: 32
+                  y: 74
+                  width: 516
+                  height: 1
+                  styles: row_divider
 
+              - label:
+                  x: 32
+                  y: 100
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "电量"
               - label:
                   id: sys_battery_label
-                  x: 32
-                  y: 60
-                  width: 368
-                  text_font: font_cjk_44
-                  text_color: 0xF4F7FB
-                  text: "--"
-
-              - label:
-                  x: 32
-                  y: 156
-                  text_font: font_cjk_28
-                  text_color: 0x9AA6B4
-                  text: "WiFi 信号"
-              - label:
-                  id: sys_wifi_label
-                  x: 32
-                  y: 196
-                  width: 368
-                  text_font: font_cjk_28
-                  text_color: 0xF4F7FB
-                  text: "--"
-
-        # ---- camera ----
-        - obj:
-            x: 32
-            y: 384
-            width: 760
-            height: 304
-            styles: card
-            widgets:
-              - label:
-                  x: 32
-                  y: 24
-                  text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text_letter_space: 2
-                  text: "相机"
-
-              - label:
-                  id: sys_cam_label
-                  x: 32
-                  y: 70
-                  width: 380
-                  text_font: montserrat_96
-                  text_color: 0xF4F7FB
-                  text: "--"
-
-              - label:
                   align: TOP_RIGHT
                   x: -32
                   y: 96
                   text_font: font_cjk_28
-                  text_color: 0x9AA6B4
-                  text: "失败次数"
+                  text_color: 0xF2F4F8
+                  text: "--"
 
+              - obj:
+                  x: 32
+                  y: 158
+                  width: 516
+                  height: 1
+                  styles: row_divider
               - label:
-                  id: sys_cam_fail_label
+                  x: 32
+                  y: 184
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "WiFi 信号"
+              - label:
+                  id: sys_wifi_label
                   align: TOP_RIGHT
                   x: -32
-                  y: 138
-                  width: 180
-                  text_font: montserrat_48
-                  text_color: 0xFF7B72
-                  text_align: RIGHT
-                  text: "0"
+                  y: 180
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
+
+              - obj:
+                  x: 32
+                  y: 242
+                  width: 516
+                  height: 1
+                  styles: row_divider
+              - label:
+                  x: 32
+                  y: 268
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text: "相机帧 / 失败"
+              - label:
+                  id: sys_cam_label
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 264
+                  text_font: font_cjk_28
+                  text_color: 0xF2F4F8
+                  text: "--"
 
               - label:
                   x: 32
-                  y: 236
-                  width: 696
+                  y: 330
+                  width: 516
                   text_font: font_cjk_28
-                  text_color: 0x7A8595
-                  text: "已接收帧数 / 每 5 秒刷新"
+                  text_color: 0x707A8A
+                  long_mode: WRAP
+                  text: "计数器每 5 秒刷新一次"
 
-        # ---- restart (danger) ----
+        # ---- restart ----
         - button:
             id: settings_restart_btn
-            x: 808
-            y: 384
-            width: 432
-            height: 304
+            x: 40
+            y: 496
+            width: 1200
+            height: 144
             styles: danger_btn
             pressed:
-              bg_color: 0x3A2022
-              bg_grad_color: 0x3A2022
+              bg_color: 0x3A2222
               bg_opa: COVER
             on_click:
               - button.press: restart_button
             widgets:
-              - obj:
-                  x: 32
-                  y: 32
-                  width: 64
-                  height: 64
-                  radius: 18
-                  bg_color: 0xFF7B72
-                  bg_opa: 16%
-                  border_opa: TRANSP
-                  shadow_width: 0
-                  clickable: false
-                  scrollable: false
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text_font: extra_icon
-                        text_color: 0xFF7B72
-                        text: "\U000F0425" # mdi:power
-
               - label:
-                  x: 32
-                  y: 128
-                  width: 360
+                  x: 40
+                  y: 30
                   text_font: font_cjk_44
-                  text_color: 0xFF7B72
+                  text_color: 0xFF8A8A
                   text: "重启设备"
-
               - label:
-                  x: 32
-                  y: 208
-                  width: 360
+                  x: 40
+                  y: 102
                   text_font: font_cjk_28
-                  text_color: 0xC9908C
-                  long_mode: WRAP
+                  text_color: 0xC98A8A
                   text: "重启后需要几秒重新连接 Home Assistant"
 
 # Live diagnostics: battery %, WiFi RSSI, camera pipeline counters.
@@ -271,12 +226,9 @@ interval:
             }
           }
           if (id(sys_cam_label) != nullptr) {
-            snprintf(buf, sizeof(buf), "%.0f", id(cam_frames).state);
+            snprintf(buf, sizeof(buf), "%.0f / %.0f",
+                     id(cam_frames).state, id(cam_failures).state);
             lv_label_set_text(id(sys_cam_label), buf);
-          }
-          if (id(sys_cam_fail_label) != nullptr) {
-            snprintf(buf, sizeof(buf), "%.0f", id(cam_failures).state);
-            lv_label_set_text(id(sys_cam_fail_label), buf);
           }
           // Home tile summary: battery when on battery, "USB" otherwise.
           if (id(home_sys_value) != nullptr) {
