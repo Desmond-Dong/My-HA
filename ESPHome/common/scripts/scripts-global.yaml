@@ -9,10 +9,11 @@ script:
   - id: render_page
     then:
       - lambda: |-
-          // Every normal page has a transparent app bar; only the full-screen
-          // now-playing view needs the scrim (see set_ui_phase / open_now_playing).
+          // The app bar is a translucent scrim on every page (the full-screen
+          // now-playing view darkens it further; see set_ui_phase).
           if (id(app_bar) != nullptr) {
-            lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_TRANSP, 0);
+            lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x0A0D12), 0);
+            lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_80, 0);
             lv_obj_set_hidden(id(app_bar), false);
           }
       - if:
@@ -67,18 +68,17 @@ script:
             - lvgl.page.show: settings_page
       - lambda: |-
           static const char *titles[] = {
-            "", "灯光", "空调", "媒体", "环境",
+            "总览", "灯光", "空调", "媒体", "环境",
             "时钟", "计时", "语音", "系统", "设置"
           };
           int p = id(page_num);
           if (p < 0 || p > 9) p = 0;
           if (id(app_title_label) != nullptr) {
-            if (p == 0) {
-              // Home: live battery status instead of a static product name.
-              id(update_home_title)->execute();
-            } else {
-              lv_label_set_text(id(app_title_label), titles[p]);
-            }
+            lv_label_set_text(id(app_title_label), titles[p]);
+          }
+          if (p == 0) {
+            // Home: keep the live battery status in the app-bar pill.
+            id(update_home_title)->execute();
           }
           if (id(app_back_btn) != nullptr) {
             if (p == 0) lv_obj_set_hidden(id(app_back_btn), true);
@@ -159,8 +159,8 @@ script:
             - lambda: |-
                 // Scrim behind the app bar so the title stays readable on artwork.
                 if (id(app_bar) != nullptr) {
-                  lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x0B0E11), 0);
-                  lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_70, 0);
+                  lv_obj_set_style_bg_color(id(app_bar), lv_color_hex(0x080B0F), 0);
+                  lv_obj_set_style_bg_opa(id(app_bar), LV_OPA_88, 0);
                   lv_obj_set_hidden(id(app_bar), false);
                 }
                 if (id(app_title_label) != nullptr) lv_label_set_text(id(app_title_label), "正在播放");
@@ -410,9 +410,8 @@ script:
             - script.execute: render_page
       - script.execute: standby_screen_activity
 
-  # Home page app-bar title: battery status (falls back to "USB 供电" when the
-  # Tab5 runs from the USB-C rail, i.e. voltage below 5 V - same rule the
-  # system page uses).
+  # App-bar battery pill (falls back to "USB 供电" when the Tab5 runs from the
+  # USB-C rail, i.e. voltage below 5 V - same rule the system page uses).
   - id: update_home_title
     then:
       - lambda: |-
@@ -428,7 +427,7 @@ script:
           } else {
             snprintf(buf, sizeof(buf), "电量 %.0f%%", pct);
           }
-          lv_label_set_text(id(app_title_label), buf);
+          lv_label_set_text(id(app_battery_label), buf);
 
 interval:
   # Idle-screen clock. One tick per second instead of a chain of delays; see

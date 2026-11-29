@@ -1,157 +1,337 @@
 # LVGL design tokens + shared styles
 #
-# One source of truth for the whole UI. Every page pulls surfaces, text tiers and
-# radii from here instead of pasting hex values, so a theme change is a one-file
-# edit. Values below are the only colours a page should use; the exceptions are
-# the deliberately tinted "colour chips" on the settings page (they preview the
-# screen-light colour they apply).
+# Single source of truth for the "Aurora" theme. A page may only use the
+# colours below (the settings page colour chips are the one deliberate
+# exception: they preview the RGB tint they apply).
 #
 # ---------------------------------------------------------------------------
 # Palette
-#   bg            0x0B0E11   page background (near-black, blue cast)
-#   surface       0x161A21   cards, tiles, app-bar icon buttons
-#   surface_alt   0x222833   controls, sliders, progress tracks
-#   surface_hi    0x2A3240   pressed / raised state
-#   border        0x232A35   1 px hairline on surfaces
-#   text          0xF2F4F8   primary text           17.6:1 on bg
-#   text_muted    0x8A93A3   secondary text / labels 6.3:1 on bg
-#   text_dim      0x707A8A   captions, hints         4.4:1 on bg
-#   accent        0xFFB454   amber: active values, indicators, primary buttons
-#   accent_hi     0xFFC978   amber pressed
-#   on_accent     0x141008   text/icons on amber     11.2:1
-#   danger        0xFF8A8A   destructive label       7.0:1 on danger_bg
-#   danger_muted  0xC98A8A   destructive hint
-#   danger_bg     0x2A1A1A   destructive surface
-#   danger_hi     0x3A2222   destructive pressed
-#   danger_border 0x4A2A2A
-#   info          0x4CC2FF   cool accent (climate/voice icons)
-#   success       0x4CD6A0   good status (environment icon)
-#   violet        0xB78CFF   media accent
+#   bg             0x080B0F   page background (near-black, blue cast)
+#   bg_deep        0x05070A   gradient bottom of every page
+#   surface        0x141922   flat surface
+#   surface_alt    0x1D242F   controls, tracks, chips
+#   surface_hi     0x28323F   pressed / raised
+#   border         0x252E3A   hairline on surfaces
+#   text           0xF4F7FB   primary text
+#   text_muted     0x9AA6B4   secondary text / captions
+#   text_dim       0x7A8595   tertiary hints (5.0:1 on bg)
+#   accent         0xFFB454   amber: primary action, light, attention
+#   accent_hi      0xFFC978   amber pressed
+#   on_accent      0x161008   text/icons on amber (11:1)
+#   danger         0xFF7B72   destructive label
+#   danger_muted   0xC9908C   destructive hint
+#   danger_bg      0x2A1719   destructive surface
+#   danger_hi      0x3A2022   destructive pressed
+#   danger_border  0x4A2A2C
+#   info           0x5AC8FA   sky: climate, voice
+#   success        0x4CD6A0   mint: environment
+#   violet         0xB78CFF   media
+#   rose           0xFF8FAB   timer
+#   teal           0x5AD6C8   voice
 #
 # ---------------------------------------------------------------------------
 # Metrics (4 pt grid)
-#   page margin   40      card padding  32      gap between cards  20-24
-#   radius        card/tile 24, control 20, chip 16, pill 999
-#   type          display montserrat_96 | value montserrat_48 / 32
-#                 title font_cjk_44 | body font_cjk_28
-#   app bar       72 high, 56 icon buttons
+#   page margin     32    gutter 24    card radius 28    control radius 20
+#   chip radius     999   hairline 1 px
+#   type            display montserrat_96 | value 48 / 32
+#                   title font_cjk_44 (line 64) | body font_cjk_28 (line 41)
+#                   micro label = body + text_dim + letter space 2
+#   app bar         88 high, 56 icon targets
 #
 # Rules
-#   * Titles use font_cjk_44; everything else in CJK copy is font_cjk_28.
-#   * Numbers use a Montserrat face so digits stay tabular.
-#   * Section labels inside a card are font_cjk_28 + text_muted, never primary.
-#   * Interactive targets are at least 56x56; nothing clickable below that.
+#   * One hero moment per page: a coloured gradient card with a soft glow.
+#   * Body copy is font_cjk_28; only card titles / primary values use 44.
+#   * Numbers use Montserrat so digits stay tabular.
+#   * Captions are font_cjk_28 + text_muted, never primary text.
+#   * Interactive targets are at least 56x56.
 #   * Text on amber is on_accent, never white (white on amber is 1.8:1).
+#   * No two cards share the same accent on one page.
 # ---------------------------------------------------------------------------
 lvgl:
   style_definitions:
-  # Large surface card: clock, room controls, settings groups.
+  # Neutral card: gradient surface with a hairline instead of a heavy shadow.
   - id: card
-    bg_color: 0x161A21
+    bg_color: 0x171C25
+    bg_grad_color: 0x0E1218
+    bg_grad_dir: VER
     bg_opa: COVER
     border_width: 1
-    border_color: 0x232A35
+    border_color: 0x252E3A
     border_opa: COVER
-    radius: 24
-    shadow_width: 20
-    shadow_color: 0x000000
-    shadow_opa: 40%
-    shadow_offset_y: 8
-    pad_all: 24
-    text_color: 0xF2F4F8
+    radius: 28
+    shadow_width: 0
+    pad_all: 0
+    text_color: 0xF4F7FB
 
-  # Compact card: home header widgets.
-  - id: card_sm
-    bg_color: 0x161A21
+  # Flat surface for secondary rows / inner panels.
+  - id: panel
+    bg_color: 0x141922
     bg_opa: COVER
     border_width: 1
-    border_color: 0x232A35
+    border_color: 0x252E3A
     border_opa: COVER
-    radius: 24
-    shadow_width: 16
-    shadow_color: 0x000000
-    shadow_opa: 35%
-    shadow_offset_y: 6
-    pad_all: 20
-    text_color: 0xF2F4F8
-
-  # Control surface inside cards (sliders, rows, buttons).
-  - id: ctrl
-    bg_color: 0x222833
-    bg_opa: COVER
-    border_opa: TRANSP
     radius: 20
-    pad_all: 12
-    text_color: 0xF2F4F8
-
-  # Round control button (transport, +/-).
-  - id: ctrl_btn
-    bg_color: 0x222833
-    bg_opa: COVER
-    border_opa: TRANSP
-    radius: 999
     shadow_width: 0
-    text_color: 0xF2F4F8
+    pad_all: 0
+    text_color: 0xF4F7FB
 
-  # Amber primary action (start, 100%). Pairs with on_accent text.
-  - id: accent_btn
-    bg_color: 0xFFB454
-    bg_opa: COVER
-    border_opa: TRANSP
-    radius: 24
-    shadow_width: 0
-    text_color: 0x141008
-
-  # Destructive action (stop, power off, restart).
-  - id: danger_btn
-    bg_color: 0x2A1A1A
+  # Home launcher card.
+  - id: tile
+    bg_color: 0x1A2029
+    bg_grad_color: 0x10141B
+    bg_grad_dir: VER
     bg_opa: COVER
     border_width: 1
-    border_color: 0x4A2A2A
+    border_color: 0x252E3A
     border_opa: COVER
     radius: 24
     shadow_width: 0
-    text_color: 0xFF8A8A
+    pad_all: 0
+    text_color: 0xF4F7FB
 
+  # ---- hero moments: tinted gradient + coloured glow ----------------------
+  - id: hero_amber
+    bg_color: 0x2E2415
+    bg_grad_color: 0x12161D
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x3D3020
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0xFFB454
+    shadow_opa: 18%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  - id: hero_sky
+    bg_color: 0x14273A
+    bg_grad_color: 0x10151C
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x1F3A52
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0x5AC8FA
+    shadow_opa: 16%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  - id: hero_violet
+    bg_color: 0x241C36
+    bg_grad_color: 0x12141B
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x342A4C
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0xB78CFF
+    shadow_opa: 16%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  - id: hero_mint
+    bg_color: 0x12291F
+    bg_grad_color: 0x10151A
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x1D3D2E
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0x4CD6A0
+    shadow_opa: 16%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  - id: hero_rose
+    bg_color: 0x2C1A20
+    bg_grad_color: 0x12141A
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x452632
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0xFF8FAB
+    shadow_opa: 16%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  - id: hero_teal
+    bg_color: 0x122A2A
+    bg_grad_color: 0x101518
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x1D3D3B
+    border_opa: COVER
+    radius: 28
+    shadow_width: 24
+    shadow_color: 0x5AD6C8
+    shadow_opa: 16%
+    shadow_offset_y: 8
+    pad_all: 0
+    text_color: 0xF4F7FB
+
+  # ---- icon badges (56x56 / 64x64): tint at 18%, icon full colour --------
+  - id: badge_amber
+    bg_color: 0xFFB454
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_sky
+    bg_color: 0x5AC8FA
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_violet
+    bg_color: 0xB78CFF
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_mint
+    bg_color: 0x4CD6A0
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_rose
+    bg_color: 0xFF8FAB
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_teal
+    bg_color: 0x5AD6C8
+    bg_opa: 18%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  - id: badge_dim
+    bg_color: 0x9AA6B4
+    bg_opa: 14%
+    border_opa: TRANSP
+    radius: 18
+    shadow_width: 0
+    pad_all: 0
+
+  # ---- text roles --------------------------------------------------------
   - id: accent_text
     text_color: 0xFFB454
 
   - id: muted_text
-    text_color: 0x8A93A3
+    text_color: 0x9AA6B4
 
   - id: dim_text
-    text_color: 0x707A8A
+    text_color: 0x7A8595
 
-  # Launcher tile on the home page: card surface, no padding so the icon/title
-  # coordinates inside the tile are exact.
-  - id: tile
-    bg_color: 0x161A21
+  # ---- buttons -----------------------------------------------------------
+  # Amber primary action. Pairs with on_accent text.
+  - id: accent_btn
+    bg_color: 0xFFBE63
+    bg_grad_color: 0xFF9E3D
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_opa: TRANSP
+    radius: 24
+    shadow_width: 24
+    shadow_color: 0xFFB454
+    shadow_opa: 28%
+    shadow_offset_y: 6
+    text_color: 0x161008
+
+  # Destructive action (stop, power off, restart).
+  - id: danger_btn
+    bg_color: 0x2A1719
+    bg_grad_color: 0x1C1113
+    bg_grad_dir: VER
     bg_opa: COVER
     border_width: 1
-    border_color: 0x232A35
+    border_color: 0x4A2A2C
     border_opa: COVER
     radius: 24
-    shadow_width: 16
-    shadow_color: 0x000000
-    shadow_opa: 35%
-    shadow_offset_y: 6
-    pad_all: 0
-    text_color: 0xF2F4F8
+    shadow_width: 0
+    text_color: 0xFF7B72
+
+  # Neutral action / preset.
+  - id: ghost_btn
+    bg_color: 0x1D242F
+    bg_grad_color: 0x171C25
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x252E3A
+    border_opa: COVER
+    radius: 20
+    shadow_width: 0
+    text_color: 0xF4F7FB
+
+  # Round transport / +/- button.
+  - id: ctrl_btn
+    bg_color: 0x1D242F
+    bg_grad_color: 0x171C25
+    bg_grad_dir: VER
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x252E3A
+    border_opa: COVER
+    radius: 999
+    shadow_width: 0
+    text_color: 0xF4F7FB
 
   # Circular icon button used in the app bar (back arrow, gear).
   - id: icon_btn
-    bg_color: 0x161A21
+    bg_color: 0x171C25
     bg_opa: COVER
     border_width: 1
-    border_color: 0x232A35
+    border_color: 0x252E3A
+    border_opa: COVER
+    radius: 999
+    shadow_width: 0
+    pad_all: 0
+
+  # Pill status chip (battery, mode, hint).
+  - id: chip
+    bg_color: 0x1D242F
+    bg_opa: COVER
+    border_width: 1
+    border_color: 0x252E3A
     border_opa: COVER
     radius: 999
     shadow_width: 0
     pad_all: 0
 
   # 1 px separator inside cards.
-  - id: row_divider
-    bg_color: 0x232A35
+  - id: divider
+    bg_color: 0x252E3A
     bg_opa: COVER
     border_opa: TRANSP
     radius: 0

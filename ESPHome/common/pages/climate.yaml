@@ -1,4 +1,4 @@
-# Climate page: arc setpoint, mode + fan dropdowns, room temperature.
+# Climate page: circular setpoint hero, room temperature, fan and presets.
 #
 # Entity ID comes from the "目标空调实体" text entity (scripts-ha-sync.yaml).
 # set_ac_state / set_ac_fan_mode / set_ac_temp are guarded in scripts-climate.yaml.
@@ -6,47 +6,74 @@ lvgl:
   pages:
     - id: climate_page
       scrollable: false
-      bg_color: 0x0B0E11
+      bg_color: 0x080B0F
+      bg_grad_color: 0x05070A
+      bg_grad_dir: VER
       widgets:
-        # ---- left: setpoint ----
+        # ---- hero: setpoint dial ----
         - obj:
-            x: 40
-            y: 88
+            x: 32
+            y: 96
             width: 760
             height: 592
-            styles: card
-            pad_all: 0
+            styles: hero_sky
             widgets:
+              - obj:
+                  x: 32
+                  y: 28
+                  width: 72
+                  height: 72
+                  styles: badge_sky
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon_64
+                        text_color: 0x5AC8FA
+                        text: "\U000F001B"
+
               - label:
                   id: ac_state_label
-                  x: 32
-                  y: 20
+                  x: 124
+                  y: 32
+                  width: 420
                   text_font: font_cjk_44
-                  text_color: 0xFFB454
+                  text_color: 0x5AC8FA
+                  long_mode: SCROLL_CIRCULAR
                   text: "关"
+
+              - label:
+                  x: 126
+                  y: 104
+                  text_font: font_cjk_28
+                  text_color: 0x7A8595
+                  text_letter_space: 2
+                  text: "目标温度"
 
               - arc:
                   id: ac_arc
                   align: TOP_MID
-                  y: 92
-                  width: 320
-                  height: 320
-                  arc_width: 24
+                  y: 150
+                  width: 340
+                  height: 340
+                  arc_width: 28
+                  arc_rounded: true
                   min_value: 180
                   max_value: 320
                   value: 240
                   adjustable: true
                   bg_opa: TRANSP
                   border_opa: TRANSP
-                  arc_color: 0x222833
+                  arc_color: 0x1D242F
                   indicator:
-                    arc_width: 24
+                    arc_width: 28
                     arc_color: 0xFFB454
                   knob:
-                    bg_color: 0xF2F4F8
-                    outline_width: 2
+                    bg_color: 0xF4F7FB
+                    outline_width: 3
                     outline_color: 0xFFB454
-                    pad_all: 4
+                    pad_all: 2
                   on_release:
                     - lambda: |-
                         int mod = int(x) % 5;
@@ -63,16 +90,18 @@ lvgl:
               - label:
                   id: ac_temp_label
                   align: TOP_MID
-                  y: 204
-                  text_font: montserrat_48
-                  text_color: 0xF2F4F8
+                  y: 262
+                  width: 400
+                  text_font: montserrat_96
+                  text_color: 0xF4F7FB
+                  text_align: CENTER
                   text: "24.0 °C"
 
               # Data sink mirrored from the arc; HA sync writes here too.
               - spinbox:
                   id: temp_spin_box
                   align: TOP_MID
-                  y: 204
+                  y: 262
                   width: 10
                   height: 10
                   hidden: true
@@ -87,9 +116,9 @@ lvgl:
                   id: ac_temp_down
                   align: LEFT_MID
                   x: 64
-                  y: -20
-                  width: 64
-                  height: 64
+                  y: -14
+                  width: 72
+                  height: 72
                   styles: ctrl_btn
                   on_click:
                     - lambda: |-
@@ -108,16 +137,16 @@ lvgl:
                     - label:
                         align: CENTER
                         text_font: montserrat_48
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
                         text: "-"
 
               - button:
                   id: ac_temp_up
                   align: RIGHT_MID
                   x: -64
-                  y: -20
-                  width: 64
-                  height: 64
+                  y: -14
+                  width: 72
+                  height: 72
                   styles: ctrl_btn
                   on_click:
                     - lambda: |-
@@ -136,22 +165,25 @@ lvgl:
                     - label:
                         align: CENTER
                         text_font: montserrat_48
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
                         text: "+"
 
               - dropdown:
                   id: ac_mode_dd
                   align: BOTTOM_MID
-                  y: -26
-                  width: 280
-                  height: 64
-                  radius: 20
-                  pad_top: 16
-                  pad_bottom: 16
-                  pad_left: 18
+                  y: -22
+                  width: 340
+                  height: 76
+                  radius: 22
+                  pad_top: 18
+                  pad_bottom: 18
+                  pad_left: 22
                   text_font: font_cjk_28
-                  border_opa: TRANSP
-                  bg_color: 0x222833
+                  text_color: 0xF4F7FB
+                  border_width: 1
+                  border_color: 0x252E3A
+                  border_opa: COVER
+                  bg_color: 0x1D242F
                   dir: TOP
                   indicator:
                     opa: TRANSP
@@ -176,56 +208,62 @@ lvgl:
                           return std::string(ac_mode_buf);
                     - lambda: id(set_ac_state)->execute(x);
 
-        # ---- right: room temperature + fan ----
+        # ---- room, fan, presets ----
         - obj:
-            x: 840
-            y: 88
-            width: 400
+            x: 808
+            y: 96
+            width: 440
             height: 592
             styles: card
-            pad_all: 0
             widgets:
               - label:
                   x: 32
-                  y: 28
+                  y: 26
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x7A8595
+                  text_letter_space: 2
                   text: "当前室温"
+
               - label:
                   id: ac_room_temp_label
                   x: 32
-                  y: 66
+                  y: 68
+                  width: 360
                   text_font: montserrat_96
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text: "--"
 
               - obj:
                   x: 32
                   y: 196
-                  width: 336
+                  width: 376
                   height: 1
-                  styles: row_divider
+                  styles: divider
 
               - label:
                   x: 32
-                  y: 212
+                  y: 218
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x7A8595
+                  text_letter_space: 2
                   text: "风速"
 
               - dropdown:
                   id: ac_fan_dd
                   x: 32
-                  y: 250
-                  width: 336
-                  height: 64
+                  y: 262
+                  width: 376
+                  height: 68
                   radius: 20
                   pad_top: 16
                   pad_bottom: 16
-                  pad_left: 18
+                  pad_left: 22
                   text_font: font_cjk_28
-                  border_opa: TRANSP
-                  bg_color: 0x222833
+                  text_color: 0xF4F7FB
+                  border_width: 1
+                  border_color: 0x252E3A
+                  border_opa: COVER
+                  bg_color: 0x1D242F
                   dir: TOP
                   indicator:
                     opa: TRANSP
@@ -241,14 +279,17 @@ lvgl:
                   on_change:
                     - lambda: id(set_ac_fan_mode)->execute(x);
 
-              # One-tap sleep preset: 26 °C + low fan, cool mode.
+              # One-tap sleep preset: 26 °C + low fan.
               - button:
                   x: 32
-                  y: 340
-                  width: 336
-                  height: 76
-                  styles: ctrl_btn
-                  radius: 24
+                  y: 344
+                  width: 376
+                  height: 80
+                  styles: ghost_btn
+                  pressed:
+                    bg_color: 0x28323F
+                    bg_grad_color: 0x28323F
+                    bg_opa: COVER
                   on_click:
                     - if:
                         condition:
@@ -267,30 +308,28 @@ lvgl:
                   widgets:
                     - label:
                         align: LEFT_MID
-                        x: 24
+                        x: 22
                         text_font: extra_icon
-                        text_color: 0x8A93A3
+                        text_color: 0x9AA6B4
                         text: "\U000F067C"
                     - label:
                         align: LEFT_MID
-                        x: 84
+                        x: 80
                         text: "睡眠 26°C"
                         text_font: font_cjk_28
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
 
               - button:
                   x: 32
-                  y: 432
-                  width: 336
-                  height: 76
+                  y: 444
+                  width: 376
+                  height: 80
                   styles: danger_btn
                   pressed:
-                    bg_color: 0x3A2222
+                    bg_color: 0x3A2022
+                    bg_grad_color: 0x3A2022
                     bg_opa: COVER
                   on_click:
-                    # No "id(ac_mode_dd) != nullptr" guard: LVGL widgets are
-                    # statically allocated, so that comparison is always true
-                    # (GCC -Waddress) and this page always creates the dropdown.
                     - lambda: |-
                         id(ac_sync_in_progress) = true;
                         lv_dropdown_set_selected(id(ac_mode_dd).obj, 5);
@@ -306,14 +345,13 @@ lvgl:
                     - label:
                         align: CENTER
                         text: "关闭空调"
-                        text_font: font_cjk_28
-                        text_color: 0xFF8A8A
+                        text_font: font_cjk_44
+                        text_color: 0xFF7B72
 
               - label:
                   x: 32
-                  y: 528
-                  width: 336
+                  y: 536
+                  width: 376
                   text_font: font_cjk_28
-                  text_color: 0x707A8A
-                  long_mode: WRAP
-                  text: "改动立即同步到 Home Assistant"
+                  text_color: 0x7A8595
+                  text: "改动立即同步到 HA"

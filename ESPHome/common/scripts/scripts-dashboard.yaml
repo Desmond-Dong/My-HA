@@ -14,7 +14,7 @@ script:
           id(timer_total_seconds) = found && total > 0 ? total : 0;
 
           if (id(timer_progress_arc) == nullptr) {
-            id(timer_progress_arc) = lv_obj_create(lv_layer_top());
+            id(timer_progress_arc) = lv_obj_create(id(idle_page)->obj);
             lv_obj_remove_style_all(id(timer_progress_arc));
             lv_obj_set_size(id(timer_progress_arc), ${screenwidth}, ${screenheight});
             lv_obj_center(id(timer_progress_arc));
@@ -43,7 +43,7 @@ script:
             lv_obj_set_width(id(timer_progress_label), 180);
             lv_obj_align(id(timer_progress_label), LV_ALIGN_TOP_MID, 0, 6);
             lv_obj_set_style_text_align(id(timer_progress_label), LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_set_style_text_color(id(timer_progress_label), lv_color_hex(0xFFFFFF), 0);
+            lv_obj_set_style_text_color(id(timer_progress_label), lv_color_hex(0xFFB454), 0);
             lv_obj_set_style_text_font(id(timer_progress_label), id(font_date), 0);
             lv_obj_set_hidden(id(timer_progress_label), true);
           }
@@ -62,7 +62,7 @@ script:
             lv_obj_t *seg = lv_obj_get_child(id(timer_progress_arc), i);
             if (seg == nullptr) continue;
             const bool active = i < active_segments;
-            lv_obj_set_style_bg_color(seg, active ? lv_color_hex(0xFFFFFF) : lv_color_hex(0x242424), 0);
+            lv_obj_set_style_bg_color(seg, active ? lv_color_hex(0xFFB454) : lv_color_hex(0x2A3240), 0);
             lv_obj_set_style_bg_opa(seg, active ? LV_OPA_COVER : 115, 0);
           }
           lv_obj_set_hidden(id(timer_progress_arc), false);

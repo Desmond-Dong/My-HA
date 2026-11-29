@@ -1,24 +1,19 @@
-# Player Controls Page (media) — full-bleed redesign
+# Player Controls Page (media) — cover left, glass control panel right.
 #
-# 1280x720: cover on the left at exactly ${imageheight} square (so the decoded
-# album art maps 1:1 with no LVGL scaling at all), lyrics under it, metadata /
-# progress / transport / volume in a full-height column on the right. Kept
-# widget ids (bound from m5stack-tab5.yaml on_value automations and
-# scripts-media.yaml):
+# 1280x720: cover at exactly ${imageheight} square (1:1 blit, no scaling),
+# lyrics under it in the 88 px strip at y=604, and a rounded control panel on
+# the right with metadata / progress / transport / volume.
+# Kept widget ids (bound from m5stack-tab5.yaml and scripts-media.yaml):
 #   controls_album_art_widget, controls_title_label, controls_artist_label,
 #   controls_toggle_button, controls_previous_button, controls_next_button,
 #   controls_volume_slider, controls_mute_icon
-#
-# The cover must stay at ${imageheight}: a smaller box (460 was tried) makes
-# LVGL CONTAIN-scale the 520 art, which is what made the artwork look wrong.
-# Instead the 520 cover sits at y=80 and the two-line lyric block (font_cjk_28
-# line height is 41 px) gets the 88 px left under it: 72 px app bar + 520 cover
-# + 88 lyrics + gaps = 720.
 lvgl:
   pages:
     - id: player_controls_page
       scrollable: false
-      bg_color: 0x0B0E11
+      bg_color: 0x080B0F
+      bg_grad_color: 0x05070A
+      bg_grad_dir: VER
       widgets:
         # ---------------- left column: cover ----------------
         - obj:
@@ -27,12 +22,13 @@ lvgl:
             y: 80
             width: ${imageheight}
             height: ${imageheight}
-            bg_color: 0x10141A
+            bg_color: 0x0E1218
             bg_opa: COVER
             radius: 24
             border_width: 1
-            border_color: 0x232A35
+            border_color: 0x252E3A
             border_opa: COVER
+            shadow_width: 0
             clip_corner: true
             pad_all: 0
             scrollable: false
@@ -44,20 +40,12 @@ lvgl:
                   src: fallback_playing_image1
                   width: ${imageheight}
                   height: ${imageheight}
-                  # The runtime art is decoded into a ${imageheight} slot, so this
-                  # is a 1:1 blit. The 360px fallback is CONTAIN-upscaled (see the
-                  # lvgl on_boot), which is why smoothing still matters.
                   antialias: true
                   clickable: true
                   on_click:
                     - script.execute: open_now_playing
 
         # ---------------- lyrics (under the cover) ----------------
-        # The synced line plus a dimmed preview of the next line. Shown when
-        # lrclib has lyrics for the track, hidden otherwise (see
-        # scripts-lyrics.yaml). Sits BELOW the cover: it used to be at y=508,
-        # which is inside the ${imageheight} cover box, so it was drawn over
-        # the art.
         - obj:
             id: lyrics_bar
             x: 56
@@ -76,7 +64,7 @@ lvgl:
                   y: 0
                   width: ${imageheight}
                   text: ""
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   bg_opa: TRANSP
@@ -87,20 +75,35 @@ lvgl:
                   y: 46
                   width: ${imageheight}
                   text: ""
-                  text_color: 0x707A8A
+                  text_color: 0x7A8595
                   text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   bg_opa: TRANSP
                   border_opa: TRANSP
 
-        # ---------------- right column: metadata ----------------
+        # ---------------- right column: control panel ----------------
+        - obj:
+            x: 608
+            y: 88
+            width: 640
+            height: 600
+            styles: card
+
+        - label:
+            x: 648
+            y: 112
+            text_font: font_cjk_28
+            text_color: 0x7A8595
+            text_letter_space: 2
+            text: "曲目信息"
+
         - label:
             id: controls_title_label
-            x: 616
-            y: 130
-            width: 616
+            x: 648
+            y: 154
+            width: 560
             text: "未在播放"
-            text_color: 0xF2F4F8
+            text_color: 0xF4F7FB
             text_font: font_cjk_44
             long_mode: SCROLL_CIRCULAR
             bg_opa: TRANSP
@@ -108,9 +111,9 @@ lvgl:
 
         - label:
             id: controls_artist_label
-            x: 616
-            y: 208
-            width: 616
+            x: 648
+            y: 222
+            width: 560
             text: ""
             text_color: 0xFFB454
             text_font: font_cjk_28
@@ -120,43 +123,56 @@ lvgl:
 
         - label:
             id: controls_album_label
-            x: 616
-            y: 254
-            width: 616
+            x: 648
+            y: 264
+            width: 560
             text: ""
-            text_color: 0x8A93A3
+            text_color: 0x9AA6B4
             text_font: font_cjk_28
             long_mode: SCROLL_CIRCULAR
             bg_opa: TRANSP
             border_opa: TRANSP
 
         - obj:
-            x: 616
-            y: 308
-            width: 616
+            x: 648
+            y: 314
+            width: 560
             height: 1
-            styles: row_divider
+            styles: divider
 
         # ---------------- progress ----------------
         - label:
             id: media_elapsed_label
-            x: 616
+            x: 648
             y: 336
             width: 110
             text: "0:00"
-            text_color: 0x8A93A3
+            text_color: 0x9AA6B4
             text_font: montserrat_32
+            bg_opa: TRANSP
+            border_opa: TRANSP
+
+        - label:
+            id: media_duration_label
+            align: TOP_RIGHT
+            x: -40
+            y: 336
+            width: 140
+            text: "--:--"
+            text_color: 0x9AA6B4
+            text_font: montserrat_32
+            text_align: RIGHT
             bg_opa: TRANSP
             border_opa: TRANSP
 
         - bar:
             id: media_progress_bar
-            x: 736
-            y: 350
-            width: 296
+            x: 648
+            y: 380
+            width: 560
             height: 14
             radius: 7
-            bg_color: 0x222833
+            bg_color: 0x1D242F
             bg_opa: COVER
             border_opa: TRANSP
             border_width: 0
@@ -166,32 +182,18 @@ lvgl:
               radius: 7
               bg_color: 0xFFB454
 
-        - label:
-            id: media_duration_label
-            x: 1044
-            y: 336
-            width: 188
-            text: "--:--"
-            text_color: 0x8A93A3
-            text_font: montserrat_32
-            text_align: RIGHT
-            bg_opa: TRANSP
-            border_opa: TRANSP
-
-        # ---------------- transport (centred on the right column) ----------------
+        # ---------------- transport ----------------
         - button:
             id: controls_previous_button
-            x: 722
-            y: 436
-            width: 92
-            height: 92
-            radius: 46
-            bg_color: 0x222833
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 744
+            y: 444
+            width: 96
+            height: 96
+            radius: 48
+            styles: ctrl_btn
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_previous
@@ -199,22 +201,20 @@ lvgl:
               - label:
                   align: CENTER
                   text: "\U000F04AE" # skip-previous
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_mdi_transport
 
         - button:
             id: controls_toggle_button
-            x: 862
-            y: 420
-            width: 124
-            height: 124
-            radius: 62
-            bg_color: 0xFFB454
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 860
+            y: 424
+            width: 136
+            height: 136
+            radius: 68
+            styles: accent_btn
             pressed:
               bg_color: 0xFFC978
+              bg_grad_color: 0xFFC978
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_toggle
@@ -222,23 +222,21 @@ lvgl:
               - label:
                   id: controls_toggle_icon
                   align: CENTER
-                  text: "\U000F040A" # play (swap to pause from media_player on_play)
-                  text_color: 0x141008
+                  text: "\U000F040A" # play (swapped from media_player on_play)
+                  text_color: 0x161008
                   text_font: font_mdi_transport
 
         - button:
             id: controls_next_button
-            x: 1034
-            y: 436
-            width: 92
-            height: 92
-            radius: 46
-            bg_color: 0x222833
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 1016
+            y: 444
+            width: 96
+            height: 96
+            radius: 48
+            styles: ctrl_btn
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_next
@@ -246,26 +244,27 @@ lvgl:
               - label:
                   align: CENTER
                   text: "\U000F04AD" # skip-next
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_mdi_transport
 
         # ---------------- volume ----------------
         - label:
-            x: 616
-            y: 580
+            x: 648
+            y: 572
             text: "音量"
-            text_color: 0x8A93A3
+            text_color: 0x9AA6B4
             text_font: font_cjk_28
             bg_opa: TRANSP
             border_opa: TRANSP
 
         - label:
             id: controls_volume_pct
-            x: 1096
-            y: 584
-            width: 136
+            align: TOP_RIGHT
+            x: -248
+            y: 570
+            width: 140
             text: "--%"
-            text_color: 0xF2F4F8
+            text_color: 0xF4F7FB
             text_font: montserrat_32
             text_align: RIGHT
             bg_opa: TRANSP
@@ -273,22 +272,22 @@ lvgl:
 
         - slider:
             id: controls_volume_slider
-            x: 616
-            y: 630
-            width: 352
+            x: 648
+            y: 622
+            width: 560
             height: 20
             radius: 10
             min_value: 30
             max_value: 100
             value: 50
-            bg_color: 0x222833
+            bg_color: 0x1D242F
             bg_opa: COVER
             border_opa: TRANSP
             indicator:
               radius: 10
               bg_color: 0xFFB454
             knob:
-              bg_color: 0xF2F4F8
+              bg_color: 0xF4F7FB
               pad_all: -7
             on_release:
               - media_player.volume_set:
@@ -311,17 +310,15 @@ lvgl:
 
         - button:
             id: controls_volume_down_button
-            x: 992
-            y: 606
-            width: 68
-            height: 68
-            radius: 34
-            bg_color: 0x222833
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 1040
+            y: 564
+            width: 52
+            height: 52
+            radius: 26
+            styles: ctrl_btn
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_volume_down
@@ -331,22 +328,20 @@ lvgl:
               - label:
                   align: CENTER
                   text: "\U000F075E" # volume-minus
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_mdi_controls
 
         - button:
             id: controls_mute_button
-            x: 1072
-            y: 606
-            width: 68
-            height: 68
-            radius: 34
-            bg_color: 0x222833
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 1098
+            y: 564
+            width: 52
+            height: 52
+            radius: 26
+            styles: ctrl_btn
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_mute
@@ -355,22 +350,20 @@ lvgl:
                   id: controls_mute_icon
                   align: CENTER
                   text: "\U000F04C3" # speaker (volume-mute while muted)
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_mdi_controls
 
         - button:
             id: controls_volume_up_button
-            x: 1152
-            y: 606
-            width: 68
-            height: 68
-            radius: 34
-            bg_color: 0x222833
-            bg_opa: COVER
-            border_width: 0
-            shadow_width: 0
+            x: 1156
+            y: 564
+            width: 52
+            height: 52
+            radius: 26
+            styles: ctrl_btn
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute: player_controls_volume_up
@@ -380,5 +373,5 @@ lvgl:
               - label:
                   align: CENTER
                   text: "\U000F075D" # volume-plus
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_mdi_controls

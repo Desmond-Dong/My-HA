@@ -2,7 +2,7 @@
 lvgl:
   pages:
     - id: sendspin_page
-      bg_color: 0x0B0E11
+      bg_color: 0x080B0F
       widgets:
         - image:
             id: album_art_widget
@@ -32,21 +32,21 @@ lvgl:
             align: BOTTOM_MID
             y: -126
             width: 620
-            height: 48
-            bg_color: 0x10141A
+            height: 52
+            bg_color: 0x0E1218
             bg_opa: 90%
-            border_color: 0x232A35
+            border_color: 0x252E3A
             border_width: 1
-            radius: 24
+            radius: 999
             pad_all: 0
             scrollable: false
             widgets:
               - label:
                   id: now_playing_label
                   align: CENTER
-                  width: 590
+                  width: 580
                   text: ""
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_cjk_28
                   long_mode: SCROLL_CIRCULAR
                   text_align: CENTER
@@ -56,7 +56,7 @@ lvgl:
             align: CENTER
             width: 126
             height: 92
-            bg_color: 0x10141A
+            bg_color: 0x0E1218
             bg_opa: 95%
             border_color: 0xFFB454
             border_width: 2
@@ -68,18 +68,18 @@ lvgl:
                   id: volume_feedback_label
                   align: CENTER
                   text: "+5"
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text_font: font_temp_big
 
-        # Pairing overlay: shown while a Music Assistant server pairs with this device.
-        # Driven by the sendspin hub automations in m5stack-tab5.yaml; the 6-digit code
-        # goes into pairing_code_label. clickable swallows taps while it is visible.
+        # Pairing overlay: shown while a Music Assistant server pairs with this
+        # device. Driven by the sendspin hub automations in m5stack-tab5.yaml;
+        # the 6-digit code goes into pairing_code_label.
         - obj:
             id: pairing_overlay
             align: CENTER
             width: 1280
             height: 720
-            bg_color: 0x0B0E11
+            bg_color: 0x080B0F
             bg_opa: COVER
             border_opa: TRANSP
             radius: 0
@@ -87,30 +87,48 @@ lvgl:
             clickable: true
             hidden: true
             widgets:
-              - label:
-                  id: pairing_title_label
-                  align: TOP_MID
-                  y: 140
-                  text: "音乐助手配对"
-                  text_color: 0xF2F4F8
-                  text_font: font_cjk_44
-              - label:
-                  id: pairing_hint_label
+              - obj:
                   align: CENTER
-                  y: -170
-                  text: "在 Music Assistant 中输入配对码"
-                  text_color: 0x8A93A3
-                  text_font: font_cjk_28
-              - label:
-                  id: pairing_code_label
-                  align: CENTER
-                  text: "------"
-                  text_color: 0xFFB454
-                  text_font: montserrat_96
-              - label:
-                  id: pairing_status_label
-                  align: CENTER
-                  y: 150
-                  text: ""
-                  text_color: 0xF2F4F8
-                  text_font: font_cjk_28
+                  width: 640
+                  height: 420
+                  styles: hero_violet
+                  widgets:
+                    - label:
+                        id: pairing_title_label
+                        x: 40
+                        y: 40
+                        width: 560
+                        text: "音乐助手配对"
+                        text_color: 0xF4F7FB
+                        text_font: font_cjk_44
+                        text_align: CENTER
+
+                    - label:
+                        id: pairing_hint_label
+                        x: 40
+                        y: 130
+                        width: 560
+                        text: "在 Music Assistant 中输入配对码"
+                        text_color: 0x9AA6B4
+                        text_font: font_cjk_28
+                        text_align: CENTER
+
+                    - label:
+                        id: pairing_code_label
+                        x: 40
+                        y: 180
+                        width: 560
+                        text: "------"
+                        text_color: 0xB78CFF
+                        text_font: montserrat_96
+                        text_align: CENTER
+
+                    - label:
+                        id: pairing_status_label
+                        x: 40
+                        y: 320
+                        width: 560
+                        text: ""
+                        text_color: 0xF4F7FB
+                        text_font: font_cjk_28
+                        text_align: CENTER

@@ -4,70 +4,93 @@ lvgl:
   pages:
     - id: timer_page
       scrollable: false
-      bg_color: 0x0B0E11
+      bg_color: 0x080B0F
+      bg_grad_color: 0x05070A
+      bg_grad_dir: VER
       widgets:
-        # ---- left: countdown ----
+        # ---- hero: countdown ----
         - obj:
-            x: 40
-            y: 88
+            x: 32
+            y: 96
             width: 760
             height: 592
-            styles: card
-            pad_all: 0
+            styles: hero_rose
             widgets:
+              - obj:
+                  x: 32
+                  y: 28
+                  width: 72
+                  height: 72
+                  styles: badge_rose
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon_64
+                        text_color: 0xFF8FAB
+                        text: "\U000F051B"
+
               - label:
                   id: timer_status_label
-                  x: 32
-                  y: 16
+                  x: 124
+                  y: 32
+                  width: 420
                   text_font: font_cjk_44
-                  text_color: 0xFFB454
+                  text_color: 0xFF8FAB
                   text: "待机"
+
+              - label:
+                  x: 126
+                  y: 104
+                  text_font: font_cjk_28
+                  text_color: 0x7A8595
+                  text_letter_space: 2
+                  text: "剩余时间"
 
               - label:
                   id: timer_countdown
                   x: 32
-                  y: 84
+                  y: 150
+                  width: 500
                   text_font: montserrat_96
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text: "0:00"
 
               - bar:
                   id: timer_progress_bar
                   x: 32
-                  y: 206
+                  y: 300
                   width: 696
-                  height: 14
-                  radius: 7
+                  height: 20
+                  radius: 10
                   min_value: 0
                   max_value: 100
                   value: 0
-                  bg_color: 0x222833
+                  bg_color: 0x1D242F
                   bg_opa: COVER
                   indicator:
-                    radius: 7
-                    bg_color: 0xFFB454
-
-              - obj:
-                  x: 32
-                  y: 262
-                  width: 696
-                  height: 1
-                  styles: row_divider
+                    radius: 10
+                    bg_color: 0xFF8FAB
 
               - label:
                   x: 32
-                  y: 282
+                  y: 338
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x7A8595
+                  text_letter_space: 2
                   text: "快速加时(分钟)"
 
               - button:
                   x: 32
-                  y: 330
-                  width: 160
-                  height: 96
-                  styles: ctrl_btn
-                  radius: 24
+                  y: 388
+                  width: 162
+                  height: 88
+                  styles: ghost_btn
+                  pressed:
+                    bg_color: 0x28323F
+                    bg_grad_color: 0x28323F
+                    bg_opa: COVER
                   on_click:
                     - script.execute:
                         id: timer_add
@@ -77,15 +100,18 @@ lvgl:
                         align: CENTER
                         text: "+1"
                         text_font: montserrat_48
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
 
               - button:
                   x: 210
-                  y: 330
-                  width: 160
-                  height: 96
-                  styles: ctrl_btn
-                  radius: 24
+                  y: 388
+                  width: 162
+                  height: 88
+                  styles: ghost_btn
+                  pressed:
+                    bg_color: 0x28323F
+                    bg_grad_color: 0x28323F
+                    bg_opa: COVER
                   on_click:
                     - script.execute:
                         id: timer_add
@@ -95,15 +121,18 @@ lvgl:
                         align: CENTER
                         text: "+5"
                         text_font: montserrat_48
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
 
               - button:
                   x: 388
-                  y: 330
-                  width: 160
-                  height: 96
-                  styles: ctrl_btn
-                  radius: 24
+                  y: 388
+                  width: 162
+                  height: 88
+                  styles: ghost_btn
+                  pressed:
+                    bg_color: 0x28323F
+                    bg_grad_color: 0x28323F
+                    bg_opa: COVER
                   on_click:
                     - script.execute:
                         id: timer_add
@@ -113,16 +142,17 @@ lvgl:
                         align: CENTER
                         text: "+10"
                         text_font: montserrat_48
-                        text_color: 0xF2F4F8
+                        text_color: 0xF4F7FB
 
               - button:
                   x: 566
-                  y: 330
+                  y: 388
                   width: 162
-                  height: 96
+                  height: 88
                   styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
+                    bg_grad_color: 0xFFC978
                     bg_opa: COVER
                   on_click:
                     - script.execute:
@@ -133,42 +163,43 @@ lvgl:
                         align: CENTER
                         text: "+15"
                         text_font: montserrat_48
-                        text_color: 0x141008
+                        text_color: 0x161008
 
               - label:
                   x: 32
-                  y: 470
+                  y: 496
                   width: 696
                   text_font: font_cjk_28
-                  text_color: 0x707A8A
+                  text_color: 0x9AA6B4
                   long_mode: WRAP
                   text: "计时期间屏幕不会自动熄灭; 响铃后点「停止」结束。"
 
-        # ---- right: transport ----
+        # ---- transport ----
         - obj:
-            x: 840
-            y: 88
-            width: 400
+            x: 808
+            y: 96
+            width: 440
             height: 592
             styles: card
-            pad_all: 0
             widgets:
               - label:
                   x: 32
-                  y: 28
+                  y: 26
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x7A8595
+                  text_letter_space: 2
                   text: "计时控制"
 
               - button:
                   id: timer_toggle_btn
                   x: 32
-                  y: 76
-                  width: 336
-                  height: 140
+                  y: 70
+                  width: 376
+                  height: 160
                   styles: accent_btn
                   pressed:
                     bg_color: 0xFFC978
+                    bg_grad_color: 0xFFC978
                     bg_opa: COVER
                   on_click:
                     - script.execute: timer_toggle
@@ -178,17 +209,18 @@ lvgl:
                         align: CENTER
                         text: "开始 / 暂停"
                         text_font: font_cjk_44
-                        text_color: 0x141008
+                        text_color: 0x161008
 
               - button:
                   id: timer_reset_btn
                   x: 32
                   y: 240
-                  width: 336
+                  width: 376
                   height: 96
                   styles: danger_btn
                   pressed:
-                    bg_color: 0x3A2222
+                    bg_color: 0x3A2022
+                    bg_grad_color: 0x3A2022
                     bg_opa: COVER
                   on_click:
                     - script.execute: timer_stop
@@ -196,21 +228,21 @@ lvgl:
                     - label:
                         align: CENTER
                         text: "停止并清零"
-                        text_font: font_cjk_28
-                        text_color: 0xFF8A8A
+                        text_font: font_cjk_44
+                        text_color: 0xFF7B72
 
               - obj:
                   x: 32
-                  y: 370
-                  width: 336
+                  y: 360
+                  width: 376
                   height: 1
-                  styles: row_divider
+                  styles: divider
 
               - label:
                   x: 32
-                  y: 396
-                  width: 336
+                  y: 384
+                  width: 376
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x9AA6B4
                   long_mode: WRAP
                   text: "「开始 / 暂停」在没有计时时会启动一个 5 分钟计时。"

@@ -1,18 +1,15 @@
 # Firmware update page (shown by the ota: on_begin trigger).
 #
-# Why it is so plain: ESPHome's OTA component does the whole transfer inside
-# its own loop() call - receive 8 KiB, esp_ota_write(), repeat - so the main
-# loop (and with it lv_timer_handler()) does not run again until the image is
-# written. Nothing on this page can therefore animate or update itself:
-# the page is drawn once from on_begin with lv_refr_now(), and only the
-# progress bar + percent label are re-drawn from on_progress (once per second,
-# small dirty areas).
+# Why it stays plain: ESPHome's OTA component does the whole transfer inside
+# its own loop() call, so the main loop (and lv_timer_handler()) does not run
+# again until the image is written. The page is drawn once with lv_refr_now(),
+# then only the bar + percent label are re-drawn from on_progress.
 #
-# Keep it free of icons, images and opacity effects: every extra pixel that has
-# to be pushed into the framebuffer is one more chance of a visible artifact
+# Keep it free of icons, images, gradients and opacity effects: every extra
+# pixel pushed into the framebuffer is one more chance of a visible artifact
 # while the flash write starves the DSI scan-out.
 #
-# skip: true keeps the page out of the swipe/nav rotation - it may only be shown
+# skip: true keeps the page out of the nav rotation - it may only be shown
 # explicitly by the ota: triggers.
 lvgl:
   pages:
@@ -24,7 +21,7 @@ lvgl:
             align: TOP_MID
             y: 150
             text: "正在更新固件"
-            text_color: 0xF2F4F8
+            text_color: 0xF4F7FB
             text_font: font_cjk_44
 
         - bar:
@@ -32,15 +29,15 @@ lvgl:
             align: CENTER
             y: -20
             width: 620
-            height: 24
-            radius: 12
+            height: 20
+            radius: 10
             min_value: 0
             max_value: 100
             value: 0
-            bg_color: 0x222833
+            bg_color: 0x1D242F
             bg_opa: COVER
             indicator:
-              radius: 12
+              radius: 10
               bg_color: 0xFFB454
 
         - label:
@@ -48,7 +45,7 @@ lvgl:
             align: CENTER
             y: 58
             text: "0 %"
-            text_color: 0xF2F4F8
+            text_color: 0xF4F7FB
             text_font: font_cjk_44
 
         - label:
@@ -63,17 +60,15 @@ lvgl:
             align: BOTTOM_MID
             y: -100
             text: "传输完成后设备会自动重启"
-            text_color: 0x8A93A3
+            text_color: 0x9AA6B4
             text_font: font_cjk_28
 
         # Sets expectations for the unavoidable artifact: while esp_ota_write()
-        # runs the flash cache is off, the DSI bridge cannot always fetch the
-        # framebuffer from PSRAM in time and the panel underruns. Nothing in
-        # software can prevent that - a mostly black page just makes it far less
-        # visible than the normal bright UI would.
+        # runs the flash cache is off and the DSI bridge cannot always fetch the
+        # framebuffer from PSRAM in time.
         - label:
             align: BOTTOM_MID
             y: -52
             text: "写入闪存时屏幕可能短暂闪烁，属正常现象"
-            text_color: 0x707A8A
+            text_color: 0x7A8595
             text_font: font_cjk_28

@@ -1,46 +1,136 @@
-# Home page: clock + weather header, then an eight-tile launcher.
+# Home page: "Aurora" bento overview.
 #
-# Tiles: light / climate / media / environment / clock / timer / voice / system.
-# Settings live behind the gear in the app bar (navigation/lvgl-shell.yaml), so they
-# are reachable from everywhere. Every tile shows live data where it makes sense.
+# One hero moment (clock + indoor climate), a weather card, then two rows of
+# three live cards. Destinations: clock (hero), environment (weather), light,
+# climate, media, timer, voice, system. Settings stay behind the gear.
 lvgl:
   pages:
     - id: dashboard_page
       scrollable: false
-      bg_color: 0x0B0E11
+      bg_color: 0x080B0F
+      bg_grad_color: 0x05070A
+      bg_grad_dir: VER
       widgets:
-        # ---- clock ----
+        # ---- hero: clock + indoor comfort ----
         - obj:
-            x: 40
-            y: 88
-            width: 740
-            height: 196
-            styles: card
-            pad_all: 0
+            x: 32
+            y: 96
+            width: 760
+            height: 248
+            styles: hero_amber
+            clip_corner: true
+            clickable: true
+            on_click:
+              - script.execute:
+                  id: nav_go
+                  page: 5
             widgets:
+              # soft amber orb, clipped by the card corner
+              - obj:
+                  x: 520
+                  y: -70
+                  width: 300
+                  height: 300
+                  radius: 999
+                  bg_color: 0xFFB454
+                  bg_opa: 12%
+                  border_opa: TRANSP
+                  shadow_width: 0
+                  clickable: false
+                  scrollable: false
+
+              - label:
+                  x: 36
+                  y: 18
+                  width: 320
+                  text_font: font_cjk_28
+                  text_color: 0x7A8595
+                  text_letter_space: 2
+                  text: "本地时间"
+
               - label:
                   id: time_label
-                  x: 30
-                  y: 6
+                  x: 32
+                  y: 64
                   text_font: montserrat_96
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   text: "--:--"
+
               - label:
                   id: date_label2
-                  x: 34
-                  y: 134
+                  x: 38
+                  y: 190
+                  width: 440
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x9AA6B4
                   text: "1970-01-01 Thu"
+
+              # indoor temperature / humidity chips
+              - obj:
+                  x: 498
+                  y: 42
+                  width: 230
+                  height: 64
+                  radius: 999
+                  bg_color: 0x0B0E13
+                  bg_opa: 55%
+                  border_width: 1
+                  border_color: 0x3D3020
+                  border_opa: COVER
+                  shadow_width: 0
+                  pad_all: 0
+                  widgets:
+                    - label:
+                        x: 12
+                        y: 8
+                        text_font: extra_icon
+                        text_color: 0xFFB454
+                        text: "\U000F050F" # mdi:thermometer
+                    - label:
+                        id: home_temp_value
+                        x: 64
+                        y: 12
+                        width: 150
+                        text_font: montserrat_32
+                        text_color: 0xF4F7FB
+                        text: "--"
+
+              - obj:
+                  x: 498
+                  y: 122
+                  width: 230
+                  height: 64
+                  radius: 999
+                  bg_color: 0x0B0E13
+                  bg_opa: 55%
+                  border_width: 1
+                  border_color: 0x1F3A52
+                  border_opa: COVER
+                  shadow_width: 0
+                  pad_all: 0
+                  widgets:
+                    - label:
+                        x: 12
+                        y: 8
+                        text_font: extra_icon
+                        text_color: 0x5AC8FA
+                        text: "\U000F058E" # mdi:water-percent
+                    - label:
+                        id: home_humi_value
+                        x: 64
+                        y: 12
+                        width: 150
+                        text_font: montserrat_32
+                        text_color: 0xF4F7FB
+                        text: "--"
 
         # ---- weather (opens environment) ----
         - obj:
-            x: 800
-            y: 88
+            x: 808
+            y: 96
             width: 440
-            height: 196
-            styles: card_sm
-            pad_all: 0
+            height: 248
+            styles: hero_mint
             clickable: true
             on_click:
               - script.execute:
@@ -48,357 +138,333 @@ lvgl:
                   page: 4
             widgets:
               - label:
+                  x: 30
+                  y: 18
+                  width: 240
+                  text_font: font_cjk_28
+                  text_color: 0x7A8595
+                  text_letter_space: 2
+                  text: "室外天气"
+
+              # chevron affordance, top-right
+              - label:
+                  align: TOP_RIGHT
+                  x: -26
+                  y: 20
+                  text_font: extra_icon
+                  text_color: 0x7A8595
+                  text: "\U000F0142" # mdi:chevron-right
+
+              - label:
                   id: weather_icon_label
-                  x: 24
-                  y: 24
+                  x: 26
+                  y: 60
                   text_font: font_mdi_weather
-                  text_color: 0xFFB454
+                  text_color: 0x4CD6A0
                   text: "\U000F0599"
+
               - label:
                   id: weather_text_label
-                  x: 128
-                  y: 26
-                  text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  x: 26
+                  y: 158
+                  width: 250
+                  text_font: font_cjk_44
+                  text_color: 0xF4F7FB
+                  long_mode: SCROLL_CIRCULAR
                   text: "--"
+
               - label:
                   id: weather_temp_label
-                  x: 128
-                  y: 70
-                  text_font: montserrat_32
-                  text_color: 0x8A93A3
+                  align: TOP_RIGHT
+                  x: -30
+                  y: 86
+                  text_font: montserrat_96
+                  text_color: 0xF4F7FB
                   text: "--"
-              - label:
-                  x: 24
-                  y: 140
-                  text_font: font_cjk_28
-                  text_color: 0x8A93A3
-                  text: "室外"
-              - label:
-                  align: RIGHT_MID
-                  x: -22
-                  text_font: extra_icon
-                  text_color: 0x707A8A
-                  text: "\U000F0142"
 
-        # ---- tile 1: light ----
+        # ---- row 1: light / climate / media ----
         - button:
-            x: 40
-            y: 304
-            width: 279
-            height: 176
+            x: 32
+            y: 364
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 1
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0xFFB454
-                  text: "\U000F0335"
+                  width: 56
+                  height: 56
+                  styles: badge_amber
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0xFFB454
+                        text: "\U000F0335" # mdi:lightbulb
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 94
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "灯光"
               - label:
                   id: home_light_value
-                  x: 24
-                  y: 72
-                  width: 231
+                  x: 92
+                  y: 22
+                  width: 278
                   text_font: font_cjk_44
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
-              - label:
-                  align: RIGHT_MID
-                  x: -16
-                  text_font: extra_icon
-                  text_color: 0x707A8A
-                  text: "\U000F0142"
 
-        # ---- tile 2: climate ----
         - button:
-            x: 347
-            y: 304
-            width: 279
-            height: 176
+            x: 445
+            y: 364
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 2
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0x4CC2FF
-                  text: "\U000F001B"
+                  width: 56
+                  height: 56
+                  styles: badge_sky
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0x5AC8FA
+                        text: "\U000F001B" # mdi:air-conditioner
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 94
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "空调"
               - label:
                   id: home_ac_value
-                  x: 24
-                  y: 72
-                  width: 231
+                  x: 92
+                  y: 22
+                  width: 278
                   text_font: font_cjk_44
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "未绑定"
-              - label:
-                  align: RIGHT_MID
-                  x: -16
-                  text_font: extra_icon
-                  text_color: 0x707A8A
-                  text: "\U000F0142"
 
-        # ---- tile 3: media ----
         - button:
-            x: 654
-            y: 304
-            width: 279
-            height: 176
+            x: 858
+            y: 364
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 3
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0xB78CFF
-                  text: "\U000F040C"
+                  width: 56
+                  height: 56
+                  styles: badge_violet
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0xB78CFF
+                        text: "\U000F040C" # mdi:play-circle
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 104
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "媒体"
               - label:
                   id: np_title_label
-                  x: 24
-                  y: 70
-                  width: 231
+                  x: 92
+                  y: 16
+                  width: 278
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "未在播放"
               - label:
                   id: np_artist_label
-                  x: 24
-                  y: 112
-                  width: 231
+                  x: 92
+                  y: 58
+                  width: 278
                   text_font: font_cjk_28
-                  text_color: 0x8A93A3
+                  text_color: 0x9AA6B4
                   long_mode: SCROLL_CIRCULAR
                   text: ""
 
-        # ---- tile 4: environment ----
+        # ---- row 2: timer / voice / system ----
         - button:
-            x: 961
-            y: 304
-            width: 279
-            height: 176
+            x: 32
+            y: 536
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
-              bg_opa: COVER
-            on_click:
-              - script.execute:
-                  id: nav_go
-                  page: 4
-            widgets:
-              - label:
-                  x: 24
-                  y: 20
-                  text_font: extra_icon
-                  text_color: 0x4CD6A0
-                  text: "\U000F050F"
-              - label:
-                  x: 84
-                  y: 18
-                  text_font: font_cjk_28
-                  text_color: 0xF2F4F8
-                  text: "环境"
-              - label:
-                  id: home_temp_value
-                  x: 24
-                  y: 66
-                  width: 140
-                  text_font: montserrat_48
-                  text_color: 0xF2F4F8
-                  text: "--"
-              - label:
-                  id: home_humi_value
-                  x: 176
-                  y: 78
-                  width: 84
-                  text_font: montserrat_32
-                  text_color: 0x8A93A3
-                  text: "--"
-
-        # ---- tile 5: clock ----
-        - button:
-            x: 40
-            y: 504
-            width: 279
-            height: 176
-            styles: tile
-            pressed:
-              bg_color: 0x2A3240
-              bg_opa: COVER
-            on_click:
-              - script.execute:
-                  id: nav_go
-                  page: 5
-            widgets:
-              - label:
-                  x: 24
-                  y: 20
-                  text_font: extra_icon
-                  text_color: 0x8A93A3
-                  text: "\U000F0150"
-              - label:
-                  x: 84
-                  y: 18
-                  text_font: font_cjk_28
-                  text_color: 0xF2F4F8
-                  text: "时钟"
-              - label:
-                  id: clk_tile_value
-                  x: 24
-                  y: 72
-                  text_font: montserrat_48
-                  text_color: 0xF2F4F8
-                  text: "--:--"
-
-        # ---- tile 6: timer ----
-        - button:
-            x: 347
-            y: 504
-            width: 279
-            height: 176
-            styles: tile
-            pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 6
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0xFFB454
-                  text: "\U000F051B"
+                  width: 56
+                  height: 56
+                  styles: badge_rose
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0xFF8FAB
+                        text: "\U000F051B" # mdi:timer-outline
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 94
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "计时"
               - label:
                   id: timer_tile_value
-                  x: 24
-                  y: 72
-                  width: 231
+                  x: 92
+                  y: 22
+                  width: 278
                   text_font: font_cjk_44
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "待机"
 
-        # ---- tile 7: voice ----
         - button:
-            x: 654
-            y: 504
-            width: 279
-            height: 176
+            x: 445
+            y: 536
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 7
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0x4CC2FF
-                  text: "\U000F036C"
+                  width: 56
+                  height: 56
+                  styles: badge_teal
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0x5AD6C8
+                        text: "\U000F036C" # mdi:microphone
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 94
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "语音"
               - label:
                   id: va_tile_value
-                  x: 24
-                  y: 72
-                  width: 231
+                  x: 92
+                  y: 22
+                  width: 278
                   text_font: font_cjk_44
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "点按说话"
 
-        # ---- tile 8: system ----
         - button:
-            x: 961
-            y: 504
-            width: 279
-            height: 176
+            x: 858
+            y: 536
+            width: 390
+            height: 152
             styles: tile
             pressed:
-              bg_color: 0x2A3240
+              bg_color: 0x28323F
+              bg_grad_color: 0x28323F
               bg_opa: COVER
             on_click:
               - script.execute:
                   id: nav_go
                   page: 8
             widgets:
-              - label:
-                  x: 24
+              - obj:
+                  x: 20
                   y: 20
-                  text_font: extra_icon
-                  text_color: 0xFF8A8A
-                  text: "\U000F02FD"
+                  width: 56
+                  height: 56
+                  styles: badge_dim
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text_font: extra_icon
+                        text_color: 0x9AA6B4
+                        text: "\U000F02FD" # mdi:information-outline
               - label:
-                  x: 84
-                  y: 18
+                  x: 20
+                  y: 94
+                  width: 120
                   text_font: font_cjk_28
-                  text_color: 0xF2F4F8
+                  text_color: 0x9AA6B4
                   text: "系统"
               - label:
                   id: home_sys_value
-                  x: 24
-                  y: 72
-                  width: 231
+                  x: 92
+                  y: 22
+                  width: 278
                   text_font: font_cjk_44
-                  text_color: 0xF2F4F8
+                  text_color: 0xF4F7FB
                   long_mode: SCROLL_CIRCULAR
                   text: "设备信息"
