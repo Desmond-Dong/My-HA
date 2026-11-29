@@ -121,3 +121,29 @@ lvgl:
                       text_font: extra_icon
                       text_color: 0x8A93A3
                       text: "\U000F109B" # mdi:ha-api
+
+
+      # Full-screen click sink, shown while the panel is off and for a short
+      # grace window after the wake (see standby_screen_activity). The first
+      # touch must wake the screen and nothing else: the touch interrupt turns
+      # the panel on mid-press, LVGL's press hit-test then runs against the
+      # restored page, and without this layer the tap lands on whatever tile is
+      # under the finger (it used to open the media page).
+      - obj:
+          id: wake_swallow
+          x: 0
+          y: 0
+          width: 1280
+          height: 720
+          bg_color: 0x000000
+          bg_opa: COVER
+          border_opa: TRANSP
+          radius: 0
+          scrollable: false
+          clickable: true
+          hidden: true
+          on_click:
+            # Belt and braces: if the interrupt-driven wake ever misses, this
+            # tap still wakes the screen - and restarting the script re-arms
+            # its pending hide.
+            - script.execute: standby_screen_activity

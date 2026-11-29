@@ -254,6 +254,9 @@ ota:
       # The app bar lives in lvgl's top_layer, so it would otherwise stay on top
       # of the update page (render_page() shows it again on abort/error).
       - lvgl.widget.hide: app_bar
+      # Same for the wake click sink: if the update began while the panel was
+      # off, it would black out the whole progress screen.
+      - lvgl.widget.hide: wake_swallow
       - lambda: |-
           if (id(ota_progress_bar) != nullptr)
             lv_bar_set_value(id(ota_progress_bar), 0, LV_ANIM_OFF);

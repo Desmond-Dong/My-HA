@@ -237,6 +237,14 @@ script:
             - lambda: |-
                 id(screen_timeout_dimmed) = false;
                 id(screen_standby_stage) = 0;
+      # The wake tap is usually still in flight when the panel comes back (the
+      # touch interrupt fires before LVGL's press hit-test), so keep the
+      # full-screen click sink up for a moment: the press and the release are
+      # both swallowed instead of activating a control underneath. This script
+      # is mode: restart, so another touch during the grace window cancels the
+      # pending hide and re-arms it after the new touch.
+      - delay: 350ms
+      - lvgl.widget.hide: wake_swallow
 
   # Idle screen clock, part 2: every second, work out which third of the
   # configured timeout has elapsed and hand any stage change to
@@ -378,6 +386,10 @@ script:
             - output.turn_off: backlight_output
             - lambda: 'id(screen_was_off) = true;'
             - lvgl.page.show: black_page
+            # Park the full-screen click sink on top: while the panel is dark
+            # any touch must only wake the screen, never act on the page that
+            # comes back underneath it (see wake_swallow).
+            - lvgl.widget.show: wake_swallow
             - lambda: |-
                 ESP_LOGI("standby", "panel + backlight off: light=%.2f",
                          id(Sled).remote_values.get_brightness());
