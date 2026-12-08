@@ -275,17 +275,26 @@ script:
                   - script.execute: standby_screen_activity
           else:
             # Self-heal + evidence: while the panel is supposed to be off, look
-            # at what the light entity thinks its brightness is. If something
-            # turned it back on (HA, a stray restore, a lost PWM write) the log
-            # says so and the backlight is forced off again. If this line never
-            # appears and the panel is still lit, the SoC pin is not what keeps
-            # the panel glowing.
+            # at whether the light entity got commanded back ON (HA, a stray
+            # restore). Brightness alone cannot be used here: remote_values
+            # keeps the last brightness after turn_off (so a later turn_on can
+            # restore it), it does not drop to zero - only is_on() flips. If
+            # this line never appears and the panel is still lit, the SoC pin
+            # is not what keeps the panel glowing.
             - if:
                 condition:
-                  lambda: 'return id(screen_was_off) && id(Sled).remote_values.get_brightness() > 0.02f;'
+                  lambda: 'return id(screen_was_off) && id(Sled).remote_values.is_on();'
                 then:
                   - lambda: |-
-                      ESP_LOGW("standby", "screen should be off but light=%.2f - forcing backlight off",
+                      // Log at most once per 30 s: a real fight (something
+                      // re-enabling the light every tick) must not flood the
+                      // HA log. The force below still runs every tick.
+                      static uint32_t last_heal_log_ms = 0;
+                      const uint32_t now_ms = millis();
+                      if (now_ms - last_heal_log_ms < 30000U) return;
+                      last_heal_log_ms = now_ms;
+                      ESP_LOGW("standby",
+                               "screen should be off but light is on (%.2f) - forcing backlight off",
                                id(Sled).remote_values.get_brightness());
                   - light.turn_off:
                       id: Sled
