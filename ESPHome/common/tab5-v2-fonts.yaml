@@ -68,7 +68,7 @@ font:
     ]
 
   # larger icon
-  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/master/fonts/materialdesignicons-webfont.ttf"
+  - file: "fonts/materialdesignicons-webfont.ttf"
     id: extra_icon_64
     size: 64
     bpp: 2
@@ -80,7 +80,7 @@ font:
       "\U000F036D", # mdi:microphone-off
     ]
   
-  - file: gfonts://Montserrat@600
+  - file: "fonts/Montserrat-600.ttf"
     id: montserrat_96
     size: 96
     bpp: 2
@@ -90,13 +90,13 @@ font:
     glyphs: "0123456789.:-°C% "
 
   # Mid-size numerals for the overview cards and the AC target temperature.
-  - file: gfonts://Montserrat@600
+  - file: "fonts/Montserrat-600.ttf"
     id: montserrat_48
     size: 48
     bpp: 2
     glyphs: "0123456789.°C%+-:"
 
-  - file: gfonts://Montserrat@600
+  - file: "fonts/Montserrat-600.ttf"
     id: montserrat_32
     size: 32
     bpp: 2
@@ -285,46 +285,31 @@ font:
 
 
 
-  - file:
-      type: gfonts
-      family: Noto Sans
-      weight: 300
+  - file: "fonts/NotoSans-300.ttf"
     id: font_playlist
     size: 18
     glyphsets:
       - GF_Latin_Core
       - GF_Cyrillic_Core
 
-  - file:
-      type: gfonts
-      family: Figtree
-      weight: 300
+  - file: "fonts/Figtree-300.ttf"
     id: font_date
     size: 28
     glyphsets:
       - GF_Latin_Core
 
-  - file:
-      type: gfonts
-      family: Figtree
-      weight: 600
+  - file: "fonts/Figtree-600.ttf"
     id: font_boot
     size: 42
     glyphsets:
       - GF_Latin_Core
 
-  - file:
-      type: gfonts
-      family: Figtree
-      weight: 700
+  - file: "fonts/Figtree-700.ttf"
     id: font_temp_big
     size: 78
     glyphs: "0123456789+-"
 
-  - file:
-      type: gfonts
-      family: Figtree
-      weight: 700
+  - file: "fonts/Figtree-700.ttf"
     id: font_temp_unit
     size: 30
     glyphs: "°CF"
