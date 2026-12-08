@@ -214,7 +214,24 @@ void M5Tab5Camera::dump_config() {
   ESP_LOGCONFIG(TAG, "  JPEG quality: %u", jpeg_quality_);
   ESP_LOGCONFIG(TAG, "  Framerate: %u fps", framerate_);
   ESP_LOGCONFIG(TAG, "  Driver fps: %u", (unsigned) driver_fps_);
-  ESP_LOGCONFIG(TAG, "  180° rotation: %s", ppa_ready_ ? "PPA (hardware)" : "CPU fallback");
+  ESP_LOGCONFIG(TAG, "  Stream rotation: %d° via %s", stream_rotation_.load(),
+                ppa_ready_ ? "PPA (hardware)" : "CPU fallback");
+}
+
+void M5Tab5Camera::set_stream_rotation(int degrees) {
+  int rot = degrees % 360;
+  if (rot < 0) {
+    rot += 360;
+  }
+  if (rot != 0 && rot != 180) {
+    // 90/270 would swap the output width/height and stream_size is landscape
+    // only - silently ignored, the panel auto-rotation never asks for them.
+    return;
+  }
+  const int prev = stream_rotation_.exchange(rot);
+  if (prev != rot) {
+    ESP_LOGI(TAG, "stream rotation %d° -> %d°", prev, rot);
+  }
 }
 
 camera::CameraImageReader *M5Tab5Camera::create_image_reader() {
@@ -711,7 +728,9 @@ void M5Tab5Camera::encoder_task_loop_() {
       srm.out.block_offset_x    = 0;
       srm.out.block_offset_y    = 0;
       srm.out.srm_cm            = PPA_SRM_COLOR_MODE_RGB565;
-      srm.rotation_angle        = PPA_SRM_ROTATION_ANGLE_180;
+      srm.rotation_angle        = stream_rotation_.load(std::memory_order_relaxed) == 0
+                                      ? PPA_SRM_ROTATION_ANGLE_0
+                                      : PPA_SRM_ROTATION_ANGLE_180;
       srm.scale_x               = stream_scale_x_;
       srm.scale_y               = stream_scale_y_;
       srm.mirror_x              = false;
@@ -733,8 +752,9 @@ void M5Tab5Camera::encoder_task_loop_() {
         continue;
       }
     } else {
-      // CPU fallback: 180° rotation + nearest-neighbour downscale to the
+      // CPU fallback: 0/180° rotation + nearest-neighbour downscale to the
       // stream size, using 16.16 fixed point source stepping.
+      const bool rotate180 = stream_rotation_.load(std::memory_order_relaxed) != 0;
       uint16_t *src16 = (uint16_t *)raw;
       uint16_t *dst16 = (uint16_t *)rgb565_convert_buf_;
       const uint32_t sx_step = ((uint32_t) frame_width_ << 16) / (uint32_t) stream_width_;
@@ -746,14 +766,15 @@ void M5Tab5Camera::encoder_task_loop_() {
         if (sy >= (uint32_t) frame_height_) {
           sy = (uint32_t) frame_height_ - 1;
         }
-        const uint16_t *row_src = src16 + ((uint32_t) frame_height_ - 1U - sy) * (uint32_t) frame_width_;
+        const uint32_t src_row = rotate180 ? ((uint32_t) frame_height_ - 1U - sy) : sy;
+        const uint16_t *row_src = src16 + src_row * (uint32_t) frame_width_;
         uint16_t *row_dst = dst16 + (uint32_t) oy * (uint32_t) stream_width_;
         for (int ox = 0; ox < stream_width_; ox++) {
           uint32_t sx = (sx_start + (uint32_t) ox * sx_step) >> 16;
           if (sx >= (uint32_t) frame_width_) {
             sx = (uint32_t) frame_width_ - 1;
           }
-          row_dst[ox] = row_src[(uint32_t) frame_width_ - 1U - sx];
+          row_dst[ox] = rotate180 ? row_src[(uint32_t) frame_width_ - 1U - sx] : row_src[sx];
         }
       }
       enc_src     = rgb565_convert_buf_;

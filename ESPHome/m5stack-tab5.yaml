@@ -1469,7 +1469,8 @@ m5_tab5_camera:
   name: "Tab5 Camera"
   resolution: "1280X720"
   # The sensor captures 1280x720 (its only 16:9 mode) and the PPA rotates the
-  # demosaiced frame 180° for the panel orientation. The same PPA pass scales
+  # demosaiced frame to match the panel pose (180° normally, following
+  # scripts-orientation.yaml when the panel flips). The same PPA pass scales
   # the JPEG down to stream_size, which is what reaches Home Assistant.
   #
   # Why: the hardware JPEG encoder and the transmitted bitrate both scale with
@@ -1491,5 +1492,6 @@ m5_tab5_camera:
   internal: false
   # Sensor orientation note: SC202CS stays unflipped (esp_video fixes the ISP
   # demosaic phase to the sensor's BGGR format; sensor-level flip breaks
-  # colour). The component rotates the demosaiced frame 180° in hardware
-  # (PPA), matching the M5Stack factory firmware behaviour.
+  # colour). The component rotates the demosaiced frame post-ISP in hardware
+  # (PPA), 180° in the normal pose and 0° when the panel is upside down
+  # (runtime stream rotation, see scripts-orientation.yaml).

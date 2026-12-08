@@ -104,6 +104,12 @@ class M5Tab5Camera : public camera::Camera {
   }
   void set_jpeg_quality(uint8_t quality) { jpeg_quality_ = quality; }
   void set_framerate(uint8_t fps) { framerate_ = fps; }
+  /// Runtime stream rotation in degrees. Only 0 and 180 are supported
+  /// (90/270 would swap the JPEG dimensions and stream_size is landscape
+  /// only); other values keep the previous rotation. Driven from
+  /// scripts-orientation.yaml so the Home Assistant stream shows the scene
+  /// the way the user is looking at the panel.
+  void set_stream_rotation(int degrees);
 
   /* public API (derived) */
   void setup() override;
@@ -142,6 +148,12 @@ class M5Tab5Camera : public camera::Camera {
   bool has_stream_size_{false};
   uint8_t jpeg_quality_{12};
   uint8_t framerate_{10};
+
+  /* Stream orientation in degrees, applied post-ISP (the sensor stays
+   * native): 180 = normal panel pose (M5Stack factory behaviour), 0 = panel
+   * upside down. Follows the panel auto-rotation via set_stream_rotation().
+   * Atomic: written from the main loop, read per frame in the encoder task. */
+  std::atomic<int> stream_rotation_{180};
 
   /* runtime state */
   std::shared_ptr<M5Tab5CameraImage> current_image_;

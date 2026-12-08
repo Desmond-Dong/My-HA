@@ -24,6 +24,10 @@
 #
 # If the screen ever comes up upside down in the normal pose, swap the 90 and
 # 270 below - that is the only thing that can be wrong here.
+#
+# The HA camera stream (tab5_cam) follows the same two poses: the component
+# rotates post-ISP, 180° in the normal pose, 0° when flipped, so the picture
+# in Home Assistant matches what the user is looking at.
 
 globals:
   - id: auto_rotate_enabled
@@ -64,6 +68,12 @@ script:
           id(auto_rotate_current) = angle;
           ESP_LOGI("auto_rotate", "gravity quadrant %d -> display rotation %d", quadrant, angle);
           id(main_lvgl)->set_rotation(angle);
+          // Keep the HA-facing camera stream in step with the panel pose. The
+          // sensor stays native and the component rotates post-ISP: 180° for
+          // the normal pose (display rotation 90), 0° once flipped (270).
+          if (id(tab5_cam) != nullptr) {
+            id(tab5_cam)->set_stream_rotation(angle == 90 ? 180 : 0);
+          }
 
 sensor:
   - platform: motion
