@@ -30,6 +30,7 @@
 | `ESPHome/grove_vision_ai_example.yaml` | Grove Vision AI V2 | 视觉检测示例 |
 | `ESPHome/grove_vision_ai_video_stream_example.yaml` | Grove Vision AI V2 | 视频流示例 |
 | `ESPHome/ble_debug_tool.yaml` | XIAO ESP32S3 | BLE 调试工具（Web 控制台） |
+| `ESPHome/easytier.yaml` | ESP32-S3 | EasyTier 虚拟组网节点（经 EasyTier 隧道直连设备 API） |
 
 ### 自定义组件（`ESPHome/components/`）
 
@@ -44,6 +45,16 @@
 | `rs485_bridge` | RS485 Web 透传桥 |
 | `ble_debug` | BLE 调试 Web 控制台 |
 | `pi4ioe5v6408` | PI4IOE5V6408 I2C IO 扩展 |
+| `easytier` | EasyTier 虚拟组网（Mesh VPN 节点） |
+
+## EasyTier 虚拟组网（`easytier` 组件）
+
+把上游 [easytier-esp](https://github.com/myqfeng/easytier-esp)（EasyTier 协议的 ESP32 实现）封装为 ESPHome external component，核心源码已 vendor 到组件内（`etcore/`），编译不依赖外部 registry。
+
+- **组网配置热更新**：网络名 / 密钥 / 入口节点 / 静态 IP 等上游 TOML 全量配置项，在设备默认 web 页下方的 EasyTier 面板配置即可，存 NVS，无需重新编译
+- **HA 直连设备 API**：设备加入 EasyTier 虚拟网后，HA 可经隧道直接访问设备（API / web 页），无需端口暴露
+- **状态与诊断实体**：状态 / 虚拟 IP / peer id / 直连数 / 丢包 / 延迟等 sensor，路由明细（主机名 / 虚拟 IP / 下一跳主机名）text sensor，重启组网 button
+- **默认页内嵌面板**：通过 `web_server` 的 `js_include` 注入设备默认 web 页（实体区下方），含实时状态卡（路由明细表 + 生效配置）、配置表单、重启组网 / 恢复缺省、ping 诊断（ICMP 走虚拟网卡，验证数据面连通）
 
 ## 蓝图一键导入
 
