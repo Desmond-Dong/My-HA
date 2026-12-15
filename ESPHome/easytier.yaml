@@ -37,7 +37,7 @@ logger:
 
 api:
   encryption:
-    key: "//***REMOVED***"   # HA 添加设备时会校验此密钥
+    key: !secret api_encryption_key
   # api 监听所有接口: WiFi 与 EasyTier 虚拟网卡上的连接都会被接受
 
 ota:
