@@ -149,22 +149,32 @@ lvgl:
             bg_opa: TRANSP
             border_opa: TRANSP
 
-        - bar:
+        # Progress is a slider so it can be dragged to seek. Programmatic
+        # updates still use lv_slider_set_value (see m5stack-tab5.yaml); the
+        # on_release handler computes the target and asks HA to seek.
+        - slider:
             id: media_progress_bar
             x: 736
-            y: 350
+            y: 347
             width: 296
-            height: 14
-            radius: 7
+            height: 20
+            min_value: 0
+            max_value: 100
+            value: 0
             bg_color: 0x222833
             bg_opa: COVER
             border_opa: TRANSP
             border_width: 0
             shadow_width: 0
-            value: 0
             indicator:
-              radius: 7
+              radius: 10
               bg_color: 0xFFB454
+            knob:
+              bg_color: 0xF2F4F8
+            on_release:
+              - script.execute:
+                  id: media_seek_release
+                  pct: !lambda return x;
 
         - label:
             id: media_duration_label
@@ -177,6 +187,125 @@ lvgl:
             text_align: RIGHT
             bg_opa: TRANSP
             border_opa: TRANSP
+
+        # ---------------- Music Assistant shortcuts ----------------
+        # One row of compact chips between the progress row and the transport:
+        #   queue / browse (MA library tree) / speakers + timer.
+        # They open the overlay below (media_browser_panel). The panel calls
+        # the Music Assistant / media_player services itself (see
+        # scripts-media.yaml); nothing is installed on the HA side.
+        - button:
+            id: media_chip_0
+            x: 616
+            y: 372
+            width: 82
+            height: 44
+            radius: 14
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: media_browse_open
+                  scope: 0
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "队列"
+                  text_font: font_cjk_28
+                  text_color: 0xC9D1DC
+
+        - button:
+            id: media_chip_1
+            x: 704
+            y: 372
+            width: 82
+            height: 44
+            radius: 14
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: media_browse_open
+                  scope: 1
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "浏览"
+                  text_font: font_cjk_28
+                  text_color: 0xC9D1DC
+
+        - button:
+            id: media_chip_2
+            x: 792
+            y: 372
+            width: 82
+            height: 44
+            radius: 14
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute:
+                  id: media_browse_open
+                  scope: 2
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "音箱"
+                  text_font: font_cjk_28
+                  text_color: 0xC9D1DC
+
+        # Sleep timer: 15 -> 30 -> 60 -> off. Pauses Music Assistant when it
+        # expires (media_sleep_tick, called from the 1 s interval).
+        - button:
+            id: media_sleep_btn
+            x: 880
+            y: 372
+            width: 82
+            height: 44
+            radius: 14
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute: media_sleep_cycle
+            widgets:
+              - label:
+                  id: media_sleep_label
+                  align: CENTER
+                  text: "定时"
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
 
         # ---------------- transport (centred on the right column) ----------------
         - button:
@@ -248,6 +377,63 @@ lvgl:
                   text: "\U000F04AD" # skip-next
                   text_color: 0xF2F4F8
                   text_font: font_mdi_transport
+
+        # Shuffle / repeat live outside the three transport circles. State is
+        # tracked locally (the sendspin player does not expose it back), so the
+        # icon reflects the last command sent from this panel.
+        - button:
+            id: controls_shuffle_button
+            x: 640
+            y: 468
+            width: 56
+            height: 56
+            radius: 28
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute: media_shuffle_toggle
+            widgets:
+              - label:
+                  id: controls_shuffle_icon
+                  align: CENTER
+                  text: "\U000F049D" # shuffle
+                  text_color: 0x8A93A3
+                  text_font: font_mdi_controls
+
+        - button:
+            id: controls_repeat_button
+            x: 1160
+            y: 468
+            width: 56
+            height: 56
+            radius: 28
+            bg_color: 0x161A21
+            bg_opa: COVER
+            border_width: 1
+            border_color: 0x232A35
+            border_opa: COVER
+            pad_all: 0
+            shadow_width: 0
+            pressed:
+              bg_color: 0x222833
+              bg_opa: COVER
+            on_click:
+              - script.execute: media_repeat_cycle
+            widgets:
+              - label:
+                  id: controls_repeat_icon
+                  align: CENTER
+                  text: "\U000F0457" # repeat-off
+                  text_color: 0x8A93A3
+                  text_font: font_mdi_controls
 
         # ---------------- volume ----------------
         - label:
@@ -382,3 +568,576 @@ lvgl:
                   text: "\U000F075D" # volume-plus
                   text_color: 0xF2F4F8
                   text_font: font_mdi_controls
+
+        # ================= Music Assistant browser overlay =================
+        # Full-page panel inside the media page, so app bar / notifications
+        # (top_layer) stay above it. Rows are fixed widgets: HA pushes at most
+        # seven rows per page and media_list_apply fills them in. Each row keeps
+        # an opaque id (queue_item_id / uri / entity_id) in media_row_ids, so a
+        # tap never has to re-resolve what the row meant.
+        - obj:
+            id: media_browser_panel
+            x: 0
+            y: 0
+            width: 1280
+            height: 720
+            bg_color: 0x0B0E11
+            bg_opa: COVER
+            border_opa: TRANSP
+            radius: 0
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            hidden: true
+            clickable: true
+            widgets:
+              - label:
+                  id: media_browser_title
+                  x: 32
+                  y: 92
+                  width: 860
+                  text: "队列"
+                  text_font: font_cjk_44
+                  text_color: 0xF2F4F8
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+              - label:
+                  id: media_browser_page_label
+                  align: TOP_RIGHT
+                  x: -32
+                  y: 108
+                  width: 340
+                  text: ""
+                  text_font: font_cjk_28
+                  text_color: 0x8A93A3
+                  text_align: RIGHT
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+
+              # ---- rows (7 per page) ----
+              - button:
+                  id: media_row_0
+                  x: 24
+                  y: 176
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 0
+                  widgets:
+                    - label:
+                        id: media_row_num_0
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "1"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_0
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_0
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_1
+                  x: 24
+                  y: 238
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 1
+                  widgets:
+                    - label:
+                        id: media_row_num_1
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "2"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_1
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_1
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_2
+                  x: 24
+                  y: 300
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 2
+                  widgets:
+                    - label:
+                        id: media_row_num_2
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "3"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_2
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_2
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_3
+                  x: 24
+                  y: 362
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 3
+                  widgets:
+                    - label:
+                        id: media_row_num_3
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "4"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_3
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_3
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_4
+                  x: 24
+                  y: 424
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 4
+                  widgets:
+                    - label:
+                        id: media_row_num_4
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "5"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_4
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_4
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_5
+                  x: 24
+                  y: 486
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 5
+                  widgets:
+                    - label:
+                        id: media_row_num_5
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "6"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_5
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_5
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              - button:
+                  id: media_row_6
+                  x: 24
+                  y: 548
+                  width: 1232
+                  height: 54
+                  radius: 14
+                  bg_color: 0x10141A
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x1E2530
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x161C24
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_row_tap
+                        row: 6
+                  widgets:
+                    - label:
+                        id: media_row_num_6
+                        align: LEFT_MID
+                        x: 18
+                        width: 40
+                        text: "7"
+                        text_font: montserrat_32
+                        text_color: 0x5A6474
+                    - label:
+                        id: media_row_title_6
+                        align: LEFT_MID
+                        x: 68
+                        width: 690
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8
+                        long_mode: SCROLL_CIRCULAR
+                    - label:
+                        id: media_row_sub_6
+                        align: RIGHT_MID
+                        x: -52
+                        width: 430
+                        text: ""
+                        text_font: font_cjk_28
+                        text_color: 0x8A93A3
+                        text_align: RIGHT
+                    - label:
+                        align: RIGHT_MID
+                        x: -16
+                        text: "\U000F0142"
+                        text_font: extra_icon
+                        text_color: 0x3A4350
+
+              # ---- footer ----
+              - button:
+                  id: media_browser_prev_btn
+                  x: 32
+                  y: 622
+                  width: 150
+                  height: 54
+                  radius: 16
+                  bg_color: 0x161A21
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x232A35
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x222833
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_browse_page
+                        delta: -1
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "上一页"
+                        text_font: font_cjk_28
+                        text_color: 0xC9D1DC
+
+              - button:
+                  id: media_browser_refresh_btn
+                  x: 198
+                  y: 622
+                  width: 130
+                  height: 54
+                  radius: 16
+                  bg_color: 0x161A21
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x232A35
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x222833
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute: media_browse_refresh
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "刷新"
+                        text_font: font_cjk_28
+                        text_color: 0xC9D1DC
+
+              - button:
+                  id: media_browser_up_btn
+                  x: 344
+                  y: 622
+                  width: 130
+                  height: 54
+                  radius: 16
+                  bg_color: 0x161A21
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x232A35
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x222833
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute: media_browse_up
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "上一级"
+                        text_font: font_cjk_28
+                        text_color: 0xC9D1DC
+
+              - button:
+                  id: media_browser_next_btn
+                  x: 490
+                  y: 622
+                  width: 150
+                  height: 54
+                  radius: 16
+                  bg_color: 0x161A21
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0x232A35
+                  border_opa: COVER
+                  pad_all: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x222833
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute:
+                        id: media_browse_page
+                        delta: 1
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "下一页"
+                        text_font: font_cjk_28
+                        text_color: 0xC9D1DC
+
+              - label:
+                  x: 656
+                  y: 636
+                  width: 424
+                  text: "点按一行立即播放"
+                  text_font: font_cjk_28
+                  text_color: 0x5A6474
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+
+              - button:
+                  id: media_browser_close_btn
+                  x: 1096
+                  y: 622
+                  width: 152
+                  height: 54
+                  radius: 16
+                  bg_color: 0x222833
+                  bg_opa: COVER
+                  border_width: 0
+                  shadow_width: 0
+                  pressed:
+                    bg_color: 0x2A3240
+                    bg_opa: COVER
+                  on_click:
+                    - script.execute: media_browse_close
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "关闭"
+                        text_font: font_cjk_28
+                        text_color: 0xF2F4F8

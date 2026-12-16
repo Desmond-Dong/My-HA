@@ -91,6 +91,24 @@ script:
       page: int
     then:
       - script.stop: player_controls_timeout
+      # Leaving page 3 with the browser open (app-bar tab, dashboard shortcut)
+      # must also drop the browser state, otherwise media_browser_open stays
+      # true forever and blocks the idle transitions.
+      - if:
+          condition:
+            and:
+              - lambda: 'return id(media_browser_open);'
+              - lambda: 'return page != 3;'
+          then:
+            - lambda: 'id(media_browser_open) = false;'
+            - lvgl.widget.hide: media_browser_panel
+      # Entering the media page always starts with the browser closed; waking
+      # the panel does not (render_page keeps whatever was on screen).
+      - if:
+          condition:
+            lambda: 'return page == 3;'
+          then:
+            - script.execute: media_browse_close
       - lambda: |-
           int p = page;
           if (p < 0 || p > 9) p = 0;
@@ -110,15 +128,23 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return id(ui_phase) == ${ui_phase_now_playing};'
+            lambda: 'return id(media_browser_open);'
           then:
-            - script.execute:
-                id: set_ui_phase
-                phase: ${ui_phase_player_controls}
+            # The browser overlay nests inside the media page: back closes it
+            # first instead of leaving the page.
+            - script.execute: media_browse_close
           else:
-            - script.execute:
-                id: nav_go
-                page: 0
+            - if:
+                condition:
+                  lambda: 'return id(ui_phase) == ${ui_phase_now_playing};'
+                then:
+                  - script.execute:
+                      id: set_ui_phase
+                      phase: ${ui_phase_player_controls}
+                else:
+                  - script.execute:
+                      id: nav_go
+                      page: 0
 
   - id: sync_ha
     then:
@@ -174,7 +200,9 @@ script:
           return (uint32_t) (id(player_controls_timeout_seconds).state * 1000.0f);
       - if:
           condition:
-            media_player.is_idle: external_media_player
+            and:
+              - media_player.is_idle: external_media_player
+              - lambda: 'return !id(media_browser_open);'
           then:
             - script.execute:
                 id: set_ui_phase
@@ -461,6 +489,7 @@ interval:
   - interval: 1s
     then:
       - script.execute: standby_screen_tick
+      - script.execute: media_sleep_tick
 
   - interval: 10s
     then:

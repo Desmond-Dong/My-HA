@@ -385,3 +385,790 @@ script:
                       id: set_ui_phase
                       phase: ${ui_phase_standby}
 
+  # ==================== Music Assistant (zero config) ====================
+  # The panel calls the services itself; nothing is installed on the HA side:
+  #   queue    -> music_assistant.get_queue on the panel's own MA player
+  #   browse   -> media_player.browse_media (root + folders, sliced per page)
+  #   speakers -> conversation.process whose response_template enumerates the
+  #               media_player entities with a mass_player_type attribute
+  #   rows     -> play_queue_item / play_media / join / unjoin
+  #   seek     -> media_player.media_seek (sendspin has no seek command)
+  #
+  # Every list call sets capture_response and a response_template: HA renders
+  # the template (full Jinja) against the service response and returns compact
+  # text rows - kind|title|sub|id per line, "H|<total>" header line first.
+  # Keeping the payload a few hundred bytes avoids the 64 KB api frame limit
+  # and the device never parses JSON at all.
+  #
+  # The panel's own MA entity is derived from the MA player name, which MA
+  # takes from the sendspin hello name = App.get_friendly_name(): discovery
+  # slugifies the friendly name and matches it against the enumerated
+  # object_ids. So the firmware works on any HA instance without configuration.
+
+  # Blank the seven browser rows. Runs before a fresh scope request so a slow
+  # HA answer never leaves the previous tab's rows (and their ids) clickable.
+  - id: media_rows_clear
+    then:
+      - lambda: |-
+          lv_obj_t *objs[] = {
+            id(media_row_title_0), id(media_row_sub_0), id(media_row_num_0),
+            id(media_row_title_1), id(media_row_sub_1), id(media_row_num_1),
+            id(media_row_title_2), id(media_row_sub_2), id(media_row_num_2),
+            id(media_row_title_3), id(media_row_sub_3), id(media_row_num_3),
+            id(media_row_title_4), id(media_row_sub_4), id(media_row_num_4),
+            id(media_row_title_5), id(media_row_sub_5), id(media_row_num_5),
+            id(media_row_title_6), id(media_row_sub_6), id(media_row_num_6)
+          };
+          for (auto *o : objs) {
+            if (o != nullptr) lv_label_set_text(o, "");
+          }
+          id(media_row_ids).clear();
+          id(media_browser_total) = -1;
+          id(media_browser_more) = false;
+
+  # Render media_pending_rows into the browser rows. Called from the response
+  # lambdas. Also parses the speakers lines to (re)discover the panel's own MA
+  # entity, so discovery works even while another scope is on screen.
+  - id: media_list_apply
+    mode: restart
+    then:
+      - lambda: |-
+          const std::string &rows = id(media_pending_rows);
+          int page = id(media_pending_page);
+
+          // HA-side slug of the friendly name, for self discovery.
+          auto slugify = [](const std::string &in) {
+            std::string out;
+            bool last_us = true;  // swallow leading separators
+            for (char c : in) {
+              char lc = (c >= 'A' && c <= 'Z') ? (char) (c - 'A' + 'a') : c;
+              bool alnum = (lc >= 'a' && lc <= 'z') || (lc >= '0' && lc <= '9');
+              if (alnum) {
+                out += lc;
+                last_us = false;
+              } else if (!last_us) {
+                out += '_';
+                last_us = true;
+              }
+            }
+            while (!out.empty() && out.back() == '_') out.pop_back();
+            return out;
+          };
+          const std::string self_slug = slugify(App.get_friendly_name().str());
+
+          int total = -1;
+          std::vector<std::string> titles, subs, ids;
+          size_t pos = 0;
+          bool done = false;
+          int ma_count = 0;
+          std::string first_ma_obj, self_obj_match;
+          while (!done) {
+            size_t nl = rows.find('\n', pos);
+            std::string line = (nl == std::string::npos) ? rows.substr(pos)
+                                                         : rows.substr(pos, nl - pos);
+            done = (nl == std::string::npos);
+            pos = nl + 1;
+            if (line.empty()) continue;
+            size_t p1 = line.find('|');
+            std::string kind = (p1 == std::string::npos) ? line : line.substr(0, p1);
+            std::string rest = (p1 == std::string::npos) ? "" : line.substr(p1 + 1);
+            if (kind == "H") {
+              total = atoi(rest.c_str());
+              continue;
+            }
+            size_t p2 = rest.find('|');
+            std::string title = (p2 == std::string::npos) ? rest : rest.substr(0, p2);
+            std::string rest2 = (p2 == std::string::npos) ? "" : rest.substr(p2 + 1);
+            size_t p3 = rest2.find('|');
+            std::string sub = (p3 == std::string::npos) ? rest2 : rest2.substr(0, p3);
+            std::string item = (p3 == std::string::npos) ? "" : rest2.substr(p3 + 1);
+            if (kind == "S") {
+              // sub is the raw HA state; show it in Chinese.
+              if (sub == "playing") sub = "播放中";
+              else if (sub == "paused") sub = "已暂停";
+              else if (sub == "idle") sub = "空闲";
+              else if (sub == "off") sub = "关机";
+              // item = object_id \x1f group_parents_len \x1f group_members_len
+              size_t q1 = item.find('\x1f');
+              std::string obj = (q1 == std::string::npos) ? item : item.substr(0, q1);
+              ma_count++;
+              if (ma_count == 1) first_ma_obj = obj;
+              if (!self_slug.empty() && obj.find(self_slug) != std::string::npos)
+                self_obj_match = obj;
+              item = "S|" + item;
+            } else {
+              item = kind + "|" + item;  // keep the Q/BP/BE flag with the id
+            }
+            titles.push_back(title);
+            subs.push_back(sub);
+            ids.push_back(item);
+          }
+          // Self discovery: slug match wins; with exactly one MA player, take it.
+          if (!self_obj_match.empty())
+            id(media_ma_entity) = "media_player." + self_obj_match;
+          else if (id(media_ma_entity).empty() && ma_count == 1 && !first_ma_obj.empty())
+            id(media_ma_entity) = "media_player." + first_ma_obj;
+
+          // A stale response (the user paged or switched scope meanwhile) must
+          // not touch the visible rows; discovery above still ran.
+          if (id(media_pending_scope) != id(media_browser_scope) ||
+              id(media_pending_page) != id(media_browser_page))
+            return;
+
+          if (titles.size() > 7) titles.resize(7);
+          if (subs.size() > 7) subs.resize(7);
+          if (ids.size() > 7) ids.resize(7);
+          lv_obj_t *titles_w[] = {
+            id(media_row_title_0), id(media_row_title_1), id(media_row_title_2),
+            id(media_row_title_3), id(media_row_title_4), id(media_row_title_5),
+            id(media_row_title_6)
+          };
+          lv_obj_t *subs_w[] = {
+            id(media_row_sub_0), id(media_row_sub_1), id(media_row_sub_2),
+            id(media_row_sub_3), id(media_row_sub_4), id(media_row_sub_5),
+            id(media_row_sub_6)
+          };
+          lv_obj_t *nums_w[] = {
+            id(media_row_num_0), id(media_row_num_1), id(media_row_num_2),
+            id(media_row_num_3), id(media_row_num_4), id(media_row_num_5),
+            id(media_row_num_6)
+          };
+          for (int r = 0; r < 7; r++) {
+            if (titles_w[r] != nullptr)
+              lv_label_set_text(titles_w[r],
+                                r < (int) titles.size() ? titles[r].c_str() : "");
+            if (subs_w[r] != nullptr)
+              lv_label_set_text(subs_w[r],
+                                r < (int) subs.size() ? subs[r].c_str() : "");
+            if (nums_w[r] != nullptr) {
+              if (r < (int) ids.size()) {
+                char num[16];
+                snprintf(num, sizeof(num), "%d", page * 7 + r + 1);
+                lv_label_set_text(nums_w[r], num);
+              } else {
+                lv_label_set_text(nums_w[r], "");
+              }
+            }
+          }
+          id(media_row_ids) = ids;
+          id(media_browser_total) = total;
+          id(media_browser_more) =
+              (total >= 0) ? ((page + 1) * 7 < total) : ((int) ids.size() >= 7);
+
+          if (id(media_browser_page_label) != nullptr) {
+            char buf[48];
+            if (ids.empty()) {
+              snprintf(buf, sizeof(buf), "%s", page == 0 ? "暂无内容" : "没有更多了");
+            } else if (total > 0) {
+              snprintf(buf, sizeof(buf), "第 %d 页 · 共 %d", page + 1, (total + 6) / 7);
+            } else {
+              snprintf(buf, sizeof(buf), "第 %d 页", page + 1);
+            }
+            lv_label_set_text(id(media_browser_page_label), buf);
+          }
+          if (id(media_browser_prev_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_prev_btn), page <= 0);
+          if (id(media_browser_next_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_next_btn), !id(media_browser_more));
+          if (id(media_browser_up_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_up_btn),
+                              id(media_browser_scope) != 1 ||
+                                  id(media_browser_ctx_id).empty());
+
+  # Fetch one page for the browser. scope: 0 queue, 1 browse, 2 speakers.
+  - id: media_list_fetch
+    parameters:
+      scope: int
+      page: int
+    then:
+      - lambda: |-
+          id(media_browser_scope) = scope;
+          id(media_browser_page) = page;
+      # Queue and browse are entity services on the panel's MA player; without
+      # a discovered entity only the speakers listing can answer.
+      - if:
+          condition:
+            and:
+              - lambda: 'return scope < 2;'
+              - lambda: 'return id(media_ma_entity).empty();'
+          then:
+            - lambda: 'id(media_pending_retry) = true;'
+            - script.execute: media_ma_discover
+      - if:
+          condition:
+            and:
+              - lambda: 'return scope == 0;'
+              - lambda: 'return !id(media_ma_entity).empty();'
+          then:
+            - homeassistant.action:
+                action: music_assistant.get_queue
+                data:
+                  entity_id: !lambda return id(media_ma_entity);
+                  limit: "7"
+                  offset: !lambda 'return std::to_string(page * 7);'
+                capture_response: true
+                response_template: !lambda |-
+                  return std::string()
+                    + "{% for q in response.values() %}H|{{ q['items'] }}{{ '\\n' }}"
+                    + "{% for it in q.get('queue_items', []) %}"
+                    + "{% set mi = it.get('media_item') %}"
+                    + "Q|{{ it['name'] }}|"
+                    + "{{ mi.artists[0].name if mi and mi.get('artists') else '' }}|"
+                    + "{{ it['queue_item_id'] }}{{ '\\n' }}"
+                    + "{% endfor %}{% endfor %}";
+                on_success:
+                  - lambda: |-
+                      id(media_pending_rows) = std::string(response["response"] | "");
+                      id(media_pending_page) = page;
+                      id(media_pending_scope) = scope;
+                      id(media_list_apply).execute();
+                on_error:
+                  - lambda: |-
+                      ESP_LOGW("media", "get_queue failed: %s", error.c_str());
+                      if (id(media_browser_page_label) != nullptr)
+                        lv_label_set_text(id(media_browser_page_label), "加载失败");
+      - if:
+          condition:
+            and:
+              - lambda: 'return scope == 1;'
+              - lambda: 'return !id(media_ma_entity).empty();'
+          then:
+            # The browse tree has no server side paging, so the response
+            # template slices the children array for the requested page.
+            - if:
+                condition:
+                  lambda: 'return id(media_browser_ctx_id).empty();'
+                then:
+                  - homeassistant.action:
+                      action: media_player.browse_media
+                      data:
+                        entity_id: !lambda return id(media_ma_entity);
+                      capture_response: true
+                      response_template: !lambda |-
+                        int off = page * 7;
+                        return std::string()
+                          + "{% set ch = response.get('children', []) %}H|{{ ch | length }}{{ '\\n' }}"
+                          + "{% for c in ch[" + std::to_string(off) + ":" + std::to_string(off + 7) + "] %}"
+                          + "B{{ 'E' if c.get('can_expand') else 'P' }}|{{ c['title'] }}||"
+                          + "{{ c['media_content_id'] }}{{ '\\x1f' }}{{ c['media_content_type'] }}{{ '\\n' }}"
+                          + "{% endfor %}";
+                      on_success:
+                        - lambda: |-
+                            id(media_pending_rows) = std::string(response["response"] | "");
+                            id(media_pending_page) = page;
+                            id(media_pending_scope) = scope;
+                            id(media_list_apply).execute();
+                      on_error:
+                        - lambda: |-
+                            ESP_LOGW("media", "browse_media failed: %s", error.c_str());
+                            if (id(media_browser_page_label) != nullptr)
+                              lv_label_set_text(id(media_browser_page_label), "加载失败");
+                else:
+                  - homeassistant.action:
+                      action: media_player.browse_media
+                      data:
+                        entity_id: !lambda return id(media_ma_entity);
+                        media_content_id: !lambda return id(media_browser_ctx_id);
+                        media_content_type: !lambda return id(media_browser_ctx_type);
+                      capture_response: true
+                      response_template: !lambda |-
+                        int off = page * 7;
+                        return std::string()
+                          + "{% set ch = response.get('children', []) %}H|{{ ch | length }}{{ '\\n' }}"
+                          + "{% for c in ch[" + std::to_string(off) + ":" + std::to_string(off + 7) + "] %}"
+                          + "B{{ 'E' if c.get('can_expand') else 'P' }}|{{ c['title'] }}||"
+                          + "{{ c['media_content_id'] }}{{ '\\x1f' }}{{ c['media_content_type'] }}{{ '\\n' }}"
+                          + "{% endfor %}";
+                      on_success:
+                        - lambda: |-
+                            id(media_pending_rows) = std::string(response["response"] | "");
+                            id(media_pending_page) = page;
+                            id(media_pending_scope) = scope;
+                            id(media_list_apply).execute();
+                      on_error:
+                        - lambda: |-
+                            ESP_LOGW("media", "browse_media failed: %s", error.c_str());
+                            if (id(media_browser_page_label) != nullptr)
+                              lv_label_set_text(id(media_browser_page_label), "加载失败");
+      - if:
+          condition:
+            lambda: 'return scope == 2;'
+          then:
+            # The speakers page: enumerate the MA media_player entities. No
+            # target needed - conversation.process answers on any HA instance.
+            - homeassistant.action:
+                action: conversation.process
+                data:
+                  text: "ping"
+                capture_response: true
+                response_template: !lambda |-
+                  int off = page * 7;
+                  return std::string()
+                    + "{% set pl = states.media_player | selectattr('attributes.mass_player_type', 'defined') | list %}"
+                    + "H|{{ pl | length }}{{ '\\n' }}"
+                    + "{% for s in pl[" + std::to_string(off) + ":" + std::to_string(off + 7) + "] %}"
+                    + "S|{{ s.name }}|{{ s.state }}|{{ s.object_id }}"
+                    + "{{ '\\x1f' }}{{ s.attributes.group_parents | default([], true) | length }}"
+                    + "{{ '\\x1f' }}{{ s.attributes.group_members | default([], true) | length }}"
+                    + "{{ '\\n' }}{% endfor %}";
+                on_success:
+                  - lambda: |-
+                      id(media_pending_rows) = std::string(response["response"] | "");
+                      id(media_pending_page) = page;
+                      id(media_pending_scope) = scope;
+                      id(media_list_apply).execute();
+                on_error:
+                  - lambda: |-
+                      ESP_LOGW("media", "speaker discovery failed: %s", error.c_str());
+                      if (id(media_browser_open) && id(media_browser_scope) == 2 &&
+                          id(media_browser_page_label) != nullptr)
+                        lv_label_set_text(id(media_browser_page_label), "加载失败");
+
+  # Discover the panel's own MA entity without touching the browser state:
+  # enumerate the MA media_player entities and match the object_id against the
+  # slugified friendly name (MA names the player after the sendspin hello
+  # name). Falls back to the only MA player when there is exactly one. Runs
+  # whenever a queue/browse fetch finds no entity yet; on success it retries
+  # what was requested (media_pending_retry).
+  - id: media_ma_discover
+    mode: restart
+    then:
+      - homeassistant.action:
+          action: conversation.process
+          data:
+            text: "ping"
+          capture_response: true
+          response_template: !lambda |-
+            return std::string()
+              + "{% set pl = states.media_player | selectattr('attributes.mass_player_type', 'defined') | list %}"
+              + "{% for s in pl %}S|{{ s.object_id }}|{{ s.name }}{{ '\\n' }}{% endfor %}";
+          on_success:
+            - lambda: |-
+                std::string rows(response["response"] | "");
+                auto slugify = [](const std::string &in) {
+                  std::string out;
+                  bool last_us = true;
+                  for (char c : in) {
+                    char lc = (c >= 'A' && c <= 'Z') ? (char) (c - 'A' + 'a') : c;
+                    bool alnum = (lc >= 'a' && lc <= 'z') || (lc >= '0' && lc <= '9');
+                    if (alnum) {
+                      out += lc;
+                      last_us = false;
+                    } else if (!last_us) {
+                      out += '_';
+                      last_us = true;
+                    }
+                  }
+                  while (!out.empty() && out.back() == '_') out.pop_back();
+                  return out;
+                };
+                const std::string self_slug = slugify(App.get_friendly_name().str());
+                int count = 0;
+                std::string first_obj, self_obj;
+                size_t pos = 0;
+                bool done = false;
+                while (!done) {
+                  size_t nl = rows.find('\n', pos);
+                  std::string line = (nl == std::string::npos) ? rows.substr(pos)
+                                                               : rows.substr(pos, nl - pos);
+                  done = (nl == std::string::npos);
+                  pos = nl + 1;
+                  if (line.empty()) continue;
+                  // S|<object_id>|<name>
+                  size_t p1 = line.find('|');
+                  std::string obj = (p1 == std::string::npos) ? "" : line.substr(p1 + 1);
+                  size_t p2 = obj.find('|');
+                  obj = (p2 == std::string::npos) ? obj : obj.substr(0, p2);
+                  if (obj.empty()) continue;
+                  count++;
+                  if (count == 1) first_obj = obj;
+                  if (!self_slug.empty() && obj.find(self_slug) != std::string::npos)
+                    self_obj = obj;
+                }
+                if (!self_obj.empty())
+                  id(media_ma_entity) = "media_player." + self_obj;
+                else if (count == 1 && !first_obj.empty())
+                  id(media_ma_entity) = "media_player." + first_obj;
+                ESP_LOGI("media", "MA entity discovery: %d player(s), using '%s'",
+                         count, id(media_ma_entity).c_str());
+                if (id(media_pending_retry)) {
+                  id(media_pending_retry) = false;
+                  if (!id(media_ma_entity).empty())
+                    id(media_list_fetch).execute(id(media_browser_scope),
+                                                 id(media_browser_page));
+                }
+          on_error:
+            - lambda: |-
+                ESP_LOGW("media", "MA entity discovery failed: %s", error.c_str());
+                id(media_pending_retry) = false;
+
+  - id: media_browse_open
+    parameters:
+      scope: int
+    then:
+      # Do not let the 5 s idle timeout jump back to the clock while browsing.
+      - script.stop: player_controls_timeout
+      - script.execute: media_rows_clear
+      - lambda: |-
+          id(media_browser_open) = true;
+          id(media_browser_scope) = scope;
+          id(media_browser_page) = 0;
+          id(media_pending_retry) = false;
+          static const char *zh[] = {"队列", "浏览", "音箱"};
+          int s = scope;
+          if (s < 0 || s > 2) s = 0;
+          if (id(media_browser_title) != nullptr)
+            lv_label_set_text(id(media_browser_title), zh[s]);
+          if (id(media_browser_page_label) != nullptr)
+            lv_label_set_text(id(media_browser_page_label), "加载中…");
+          if (id(media_browser_prev_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_prev_btn), true);
+          if (id(media_browser_next_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_next_btn), true);
+          if (id(media_browser_up_btn) != nullptr)
+            lv_obj_set_hidden(id(media_browser_up_btn), true);
+          if (scope == 1) {
+            // Fresh browse tree: start at the root.
+            id(media_browser_ctx_id) = "";
+            id(media_browser_ctx_type) = "";
+            id(media_ctx_stack).clear();
+          }
+      - lvgl.widget.show: media_browser_panel
+      - script.execute:
+          id: media_list_fetch
+          scope: !lambda return scope;
+          page: 0
+      - script.execute: standby_screen_activity
+
+  - id: media_browse_close
+    then:
+      - lambda: 'id(media_browser_open) = false;'
+      - lvgl.widget.hide: media_browser_panel
+      # Resume the normal idle behaviour of the media page.
+      - script.execute: player_controls_timeout
+      - script.execute: standby_screen_activity
+
+  - id: media_browse_refresh
+    then:
+      - script.execute:
+          id: media_list_fetch
+          scope: !lambda return id(media_browser_scope);
+          page: !lambda return id(media_browser_page);
+
+  - id: media_browse_page
+    parameters:
+      delta: int
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (delta > 0 && !id(media_browser_more)) return false;
+              if (delta < 0 && id(media_browser_page) <= 0) return false;
+              return true;
+          then:
+            - script.execute:
+                id: media_list_fetch
+                scope: !lambda return id(media_browser_scope);
+                page: !lambda 'return std::max(0, id(media_browser_page) + delta);'
+
+  # Up one level in the browse tree (the 上一级 footer button).
+  - id: media_browse_up
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: 'return id(media_browser_scope) == 1;'
+              - lambda: 'return !id(media_browser_ctx_id).empty();'
+          then:
+            - lambda: |-
+                auto &st = id(media_ctx_stack);
+                if (st.size() >= 2) {
+                  id(media_browser_ctx_type) = st.back();
+                  st.pop_back();
+                  id(media_browser_ctx_id) = st.back();
+                  st.pop_back();
+                } else {
+                  id(media_browser_ctx_id) = "";
+                  id(media_browser_ctx_type) = "";
+                }
+                id(media_browser_page) = 0;
+                if (id(media_browser_page_label) != nullptr)
+                  lv_label_set_text(id(media_browser_page_label), "加载中…");
+            - script.execute: media_list_fetch_scope1
+            - script.execute: standby_screen_activity
+
+  # Helper so media_browse_up can refetch the browse page after popping the
+  # context stack (media_list_fetch would reset nothing, but this keeps the
+  # call sites obvious).
+  - id: media_list_fetch_scope1
+    then:
+      - script.execute:
+          id: media_list_fetch
+          scope: 1
+          page: !lambda return id(media_browser_page);
+
+  # A row was tapped. The id kept in media_row_ids decides what happens:
+  #   Q|queue_item_id       -> play_queue_item, close the browser
+  #   BP|uri \x1f type      -> play_media, close the browser
+  #   BE|id \x1f type       -> navigate into the folder
+  #   S|object_id \x1f p \x1f m -> join / unjoin toggle, refresh
+  - id: media_row_tap
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          id(media_tap_kind) = "";
+          id(media_tap_id) = "";
+          id(media_tap_type) = "";
+          id(media_tap_grouped) = false;
+          if (row < 0 || row >= (int) id(media_row_ids).size()) return;
+          const std::string &entry = id(media_row_ids)[row];
+          size_t p1 = entry.find('|');
+          if (p1 == std::string::npos) return;
+          std::string kind = entry.substr(0, p1);
+          std::string rest = entry.substr(p1 + 1);
+          if (kind == "BP" || kind == "BE") {
+            size_t q1 = rest.find('\x1f');
+            id(media_tap_id) = (q1 == std::string::npos) ? rest : rest.substr(0, q1);
+            id(media_tap_type) = (q1 == std::string::npos) ? "music" : rest.substr(q1 + 1);
+          } else {
+            id(media_tap_id) = rest;
+          }
+          id(media_tap_kind) = kind;
+          if (kind == "S") {
+            // rest = object_id \x1f parents_len \x1f members_len
+            size_t q1 = rest.find('\x1f');
+            size_t q2 = (q1 == std::string::npos) ? std::string::npos : rest.find('\x1f', q1 + 1);
+            std::string parents = (q1 == std::string::npos) ? "0" : rest.substr(q1 + 1, q2 - q1 - 1);
+            id(media_tap_grouped) =
+                (q1 != std::string::npos) && (!rest.empty()) &&
+                (atoi(parents.c_str()) > 0 || (q2 != std::string::npos &&
+                 atoi(rest.substr(q2 + 1).c_str()) > 0));
+          }
+      - if:
+          condition:
+            lambda: 'return id(media_tap_kind) == "Q" && !id(media_ma_entity).empty();'
+          then:
+            - homeassistant.action:
+                action: music_assistant.play_queue_item
+                data:
+                  entity_id: !lambda return id(media_ma_entity);
+                  queue_item_id: !lambda return id(media_tap_id);
+            - script.execute: media_browse_close
+      - if:
+          condition:
+            lambda: 'return id(media_tap_kind) == "BP" && !id(media_ma_entity).empty();'
+          then:
+            - homeassistant.action:
+                action: media_player.play_media
+                data:
+                  entity_id: !lambda return id(media_ma_entity);
+                  media_content_id: !lambda return id(media_tap_id);
+                  media_content_type: !lambda return id(media_tap_type);
+            - script.execute: media_browse_close
+      - if:
+          condition:
+            lambda: 'return id(media_tap_kind) == "BE";'
+          then:
+            - lambda: |-
+                auto &st = id(media_ctx_stack);
+                st.push_back(id(media_browser_ctx_id));
+                st.push_back(id(media_browser_ctx_type));
+                id(media_browser_ctx_id) = id(media_tap_id);
+                id(media_browser_ctx_type) = id(media_tap_type);
+                id(media_browser_page) = 0;
+                if (id(media_browser_page_label) != nullptr)
+                  lv_label_set_text(id(media_browser_page_label), "加载中…");
+            - script.execute: media_list_fetch_scope1
+            - script.execute: standby_screen_activity
+      - if:
+          condition:
+            lambda: 'return id(media_tap_kind) == "S";'
+          then:
+            # Self row: leave the group (unjoin). Others: a grouped speaker
+            # gets unjoined, a solo speaker joins the panel's group.
+            - if:
+                condition:
+                  lambda: |-
+                    std::string self_obj = id(media_ma_entity);
+                    size_t d = self_obj.find('.');
+                    return d != std::string::npos &&
+                           "media_player." + id(media_tap_id).substr(0, id(media_tap_id).find('\x1f')) == self_obj;
+                  # unjoin the self row
+                then:
+                  - if:
+                      condition:
+                        lambda: 'return id(media_tap_grouped);'
+                      then:
+                        - homeassistant.action:
+                            action: media_player.unjoin
+                            data:
+                              entity_id: !lambda return id(media_ma_entity);
+            - if:
+                condition:
+                  lambda: |-
+                    std::string self_obj = id(media_ma_entity);
+                    size_t d = self_obj.find('.');
+                    return d == std::string::npos ||
+                           "media_player." + id(media_tap_id).substr(0, id(media_tap_id).find('\x1f')) != self_obj;
+                  # other rows
+                then:
+                  - if:
+                      condition:
+                        lambda: 'return id(media_tap_grouped);'
+                      then:
+                        - homeassistant.action:
+                            action: media_player.unjoin
+                            data:
+                              entity_id: !lambda |-
+                                return "media_player." +
+                                       id(media_tap_id).substr(0, id(media_tap_id).find('\x1f'));
+                  - if:
+                      condition:
+                        and:
+                          - lambda: 'return !id(media_tap_grouped);'
+                          - lambda: 'return !id(media_ma_entity).empty();'
+                      then:
+                        - homeassistant.action:
+                            action: media_player.join
+                            data:
+                              entity_id: !lambda return id(media_ma_entity);
+                              group_members: !lambda |-
+                                return "media_player." +
+                                       id(media_tap_id).substr(0, id(media_tap_id).find('\x1f'));
+            # Speaker rows stay open and re-read the group membership.
+            - delay: 900ms
+            - script.execute: media_browse_refresh
+
+  # Slider release: pct (0..100) -> seconds -> media_seek on the MA player.
+  - id: media_seek_release
+    parameters:
+      pct: float
+    then:
+      - lambda: |-
+          const float dur_ms = id(sendspin_track_duration).state;
+          if (std::isnan(dur_ms) || dur_ms <= 0.0f) {
+            id(media_seek_seconds) = -1;
+            return;
+          }
+          int seconds = (int) lroundf(dur_ms * (pct / 100.0f) / 1000.0f);
+          if (seconds < 0) seconds = 0;
+          id(media_seek_seconds) = seconds;
+          if (id(media_elapsed_label) != nullptr) {
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%d:%02d", seconds / 60, seconds % 60);
+            lv_label_set_text(id(media_elapsed_label), buf);
+          }
+      - if:
+          condition:
+            and:
+              - lambda: 'return id(media_seek_seconds) >= 0;'
+              - lambda: 'return !id(media_ma_entity).empty();'
+          then:
+            - homeassistant.action:
+                action: media_player.media_seek
+                data:
+                  entity_id: !lambda return id(media_ma_entity);
+                  seek_position: !lambda return std::to_string(id(media_seek_seconds));
+
+  # ---------------- sleep timer ----------------
+  - id: media_sleep_cycle
+    then:
+      - lambda: |-
+          int m = id(sleep_timer_minutes);
+          m = (m == 0) ? 15 : (m == 15 ? 30 : (m == 30 ? 60 : 0));
+          id(sleep_timer_minutes) = m;
+          id(sleep_timer_end_ms) = m ? millis() + (uint32_t) m * 60000U : 0;
+          ESP_LOGI("media", "sleep timer: %d min", m);
+      - script.execute: media_sleep_ui
+
+  - id: media_sleep_ui
+    then:
+      - lambda: |-
+          if (id(media_sleep_label) == nullptr) return;
+          if (id(sleep_timer_minutes) == 0) {
+            lv_label_set_text(id(media_sleep_label), "定时");
+            lv_obj_set_style_text_color(id(media_sleep_label), lv_color_hex(0x8A93A3), 0);
+          } else {
+            char buf[12];
+            snprintf(buf, sizeof(buf), "%dm", id(sleep_timer_minutes));
+            lv_label_set_text(id(media_sleep_label), buf);
+            lv_obj_set_style_text_color(id(media_sleep_label), lv_color_hex(0xFFB454), 0);
+          }
+
+  # Called from the 1 s interval in scripts-global.yaml. While the timer runs
+  # and the media page is visible, the chip counts down mm:ss.
+  - id: media_sleep_tick
+    then:
+      - lambda: |-
+          if (id(sleep_timer_end_ms) == 0) return;
+          if (millis() >= id(sleep_timer_end_ms)) {
+            ESP_LOGI("media", "sleep timer expired: pausing playback");
+            id(sleep_timer_end_ms) = 0;
+            id(sleep_timer_minutes) = 0;
+            id(sendspin_group_media_player)
+                ->make_call()
+                .set_command(media_player::MEDIA_PLAYER_COMMAND_PAUSE)
+                .perform();
+            id(media_sleep_ui).execute();
+            return;
+          }
+          if (id(media_sleep_label) != nullptr && id(page_num) == 3) {
+            uint32_t rem = (id(sleep_timer_end_ms) - millis()) / 1000;
+            char buf[12];
+            snprintf(buf, sizeof(buf), "%u:%02u", (unsigned) (rem / 60),
+                     (unsigned) (rem % 60));
+            lv_label_set_text(id(media_sleep_label), buf);
+          }
+
+  # ---------------- shuffle / repeat ----------------
+  - id: media_shuffle_toggle
+    then:
+      - lambda: 'id(shuffle_on) = !id(shuffle_on);'
+      - if:
+          condition:
+            lambda: 'return id(shuffle_on);'
+          then:
+            - media_player.shuffle: sendspin_group_media_player
+          else:
+            - media_player.unshuffle: sendspin_group_media_player
+      - script.execute: media_shuffle_ui
+
+  - id: media_shuffle_ui
+    then:
+      - lambda: |-
+          if (id(controls_shuffle_icon) == nullptr) return;
+          lv_obj_set_style_text_color(id(controls_shuffle_icon),
+            lv_color_hex(id(shuffle_on) ? 0xFFB454 : 0x8A93A3), 0);
+
+  - id: media_repeat_cycle
+    then:
+      - lambda: 'id(repeat_mode) = (id(repeat_mode) + 1) % 3;'
+      - if:
+          condition:
+            lambda: 'return id(repeat_mode) == 0;'
+          then:
+            - media_player.repeat_off: sendspin_group_media_player
+      - if:
+          condition:
+            lambda: 'return id(repeat_mode) == 1;'
+          then:
+            - media_player.repeat_all: sendspin_group_media_player
+      - if:
+          condition:
+            lambda: 'return id(repeat_mode) == 2;'
+          then:
+            - media_player.repeat_one: sendspin_group_media_player
+      - script.execute: media_repeat_ui
+
+  - id: media_repeat_ui
+    then:
+      - lambda: |-
+          if (id(controls_repeat_icon) == nullptr) return;
+          const char *glyph = "\U000F0457";  // repeat-off
+          if (id(repeat_mode) == 1) glyph = "\U000F0456";       // repeat
+          else if (id(repeat_mode) == 2) glyph = "\U000F0458";  // repeat-once
+          lv_label_set_text(id(controls_repeat_icon), glyph);
+          lv_obj_set_style_text_color(id(controls_repeat_icon),
+            lv_color_hex(id(repeat_mode) == 0 ? 0x8A93A3 : 0xFFB454), 0);
+

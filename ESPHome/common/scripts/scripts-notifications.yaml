@@ -127,7 +127,7 @@ interval:
           condition:
             lambda: |-
               return id(notif_banner) != nullptr
-                  && !lv_obj_has_flag(id(notif_banner), LV_OBJ_FLAG_HIDDEN)
+                  && !lv_obj_is_hidden(id(notif_banner))
                   && millis() - id(notif_shown_ms) > 30000;
           then:
             - lvgl.widget.hide: notif_banner

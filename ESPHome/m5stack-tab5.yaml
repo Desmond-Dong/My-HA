@@ -99,6 +99,11 @@ esp32:
   flash_size: 16MB
   engineering_sample: true
   cpu_frequency: 360MHz
+  # Custom partition table: NVS shrunk 448 KB -> 64 KB so each OTA app slot
+  # gains 128 KB (0x7C0000 -> 0x7E0000). The 2026.11 sendspin image overflowed
+  # the generated table by ~10 KB; see common/partitions.csv for the arithmetic.
+  # NOTE: this changes partition offsets - flash once over USB, not OTA.
+  partitions: common/partitions.csv
   framework:
     type: esp-idf
     advanced:
@@ -226,7 +231,8 @@ api:
             id: notif_push
             title: !lambda 'return title;'
             message: !lambda 'return message;'
-  on_client_connected: 
+
+  on_client_connected:
     then:
       - lvgl.widget.show: api_icon_label
       - script.execute: ha_sync_subscribe
@@ -600,14 +606,17 @@ sensor:
         - lambda: |-
             if (id(media_progress_bar) == nullptr || id(media_elapsed_label) == nullptr)
               return;
+            // The progress widget is a slider: while the finger is down the
+            // sensor must not yank the knob back to the interpolated position.
+            if (lv_obj_has_state(id(media_progress_bar), LV_STATE_PRESSED)) return;
             if (std::isnan(x)) {
-              lv_bar_set_value(id(media_progress_bar), 0, LV_ANIM_OFF);
+              lv_slider_set_value(id(media_progress_bar), 0, LV_ANIM_OFF);
               lv_label_set_text(id(media_elapsed_label), "0:00");
               return;
             }
             float dur = id(sendspin_track_duration).state;
             float pct = (std::isnan(dur) || dur <= 0.0f) ? 0.0f : std::min(100.0f, x / dur * 100.0f);
-            lv_bar_set_value(id(media_progress_bar), pct, LV_ANIM_OFF);
+            lv_slider_set_value(id(media_progress_bar), pct, LV_ANIM_OFF);
             int s = (int) (x / 1000.0f);
             if (s < 0) s = 0;
             char buf[16];
@@ -1427,6 +1436,16 @@ text_sensor:
               if (x.empty()) return std::string("未在播放");
               return x;
         - lvgl.widget.show: controls_title_label
+        # While the queue tab is open, a track change means the "now playing"
+        # row moved: re-pull the queue so the list stays honest.
+        - if:
+            condition:
+              lambda: 'return id(media_browser_open) && id(media_browser_scope) == 0;'
+            then:
+              - script.execute:
+                  id: media_list_fetch
+                  scope: 0
+                  page: !lambda return id(media_browser_page);
         - script.execute:
             id: fetch_lyrics
             title: !lambda return x;

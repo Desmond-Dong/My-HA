@@ -348,6 +348,11 @@ font:
       - "\U000F075D"
       - "\U000F075E"
       - "\U000F075F"
+      # Media page transport extras (shuffle / repeat three-state).
+      - "\U000F049D"  # shuffle
+      - "\U000F0456"  # repeat
+      - "\U000F0457"  # repeat-off
+      - "\U000F0458"  # repeat-once
 
   # Same glyph set as font_cjk_28 at 44 px: the media page hero title.
   - file:

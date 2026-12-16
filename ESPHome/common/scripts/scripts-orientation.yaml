@@ -71,9 +71,7 @@ script:
           // Keep the HA-facing camera stream in step with the panel pose. The
           // sensor stays native and the component rotates post-ISP: 180° for
           // the normal pose (display rotation 90), 0° once flipped (270).
-          if (id(tab5_cam) != nullptr) {
-            id(tab5_cam)->set_stream_rotation(angle == 90 ? 180 : 0);
-          }
+          id(tab5_cam)->set_stream_rotation(angle == 90 ? 180 : 0);
 
 sensor:
   - platform: motion

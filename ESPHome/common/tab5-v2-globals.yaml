@@ -75,6 +75,122 @@ globals:
     type: int
     restore_value: no
     initial_value: "${ui_phase_standby}"
+
+  # ---------------- media browser (zero-config Music Assistant) ----------------
+  # Scope index: 0 queue, 1 browse (MA library tree), 2 speakers. The panel
+  # calls the MA / media_player services itself (see scripts-media.yaml);
+  # responses come back as compact text rows and are applied by
+  # media_list_apply.
+  - id: media_browser_open
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: media_browser_scope
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: media_browser_page
+    type: int
+    restore_value: no
+    initial_value: "0"
+  # Total row count of the current listing; -1 = unknown (no pager total).
+  - id: media_browser_total
+    type: int
+    restore_value: no
+    initial_value: "-1"
+  - id: media_browser_more
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  # One opaque id per visible row: "Q|<queue_item_id>", "BP|<uri>\x1f<type>"
+  # (play), "BE|<id>\x1f<type>" (expand), "S|<object_id>\x1f<p>\x1f<m>".
+  - id: media_row_ids
+    type: std::vector<std::string>
+    restore_value: no
+    initial_value: 'std::vector<std::string>()'
+  # The panel's own Music Assistant media_player entity ("media_player.xxx").
+  # MA names the player after the sendspin hello name (= App.get_friendly_name
+  # ()), so discovery matches the entity object_id against the slugified
+  # friendly name. Empty = not discovered yet.
+  - id: media_ma_entity
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  # Current browse folder (media_content_id / media_content_type; both empty
+  # = browse root).
+  - id: media_browser_ctx_id
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: media_browser_ctx_type
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  # Where "up" goes: pushed (id, type) pairs from navigating into folders.
+  - id: media_ctx_stack
+    type: std::vector<std::string>
+    restore_value: no
+    initial_value: 'std::vector<std::string>()'
+  # Staging area between a response lambda and media_list_apply.
+  - id: media_pending_rows
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: media_pending_page
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: media_pending_scope
+    type: int
+    restore_value: no
+    initial_value: "0"
+  # A list was requested before the MA entity was discovered; the discovery
+  # response retries it.
+  - id: media_pending_retry
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  # Row the user tapped, decoded by media_row_tap's first lambda.
+  - id: media_tap_kind
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: media_tap_id
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: media_tap_type
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: media_tap_grouped
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  # Seek target computed on slider release, read by the seek call.
+  - id: media_seek_seconds
+    type: int
+    restore_value: no
+    initial_value: "-1"
+
+  # ---------------- sleep timer / transport modes ----------------
+  - id: sleep_timer_minutes
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: sleep_timer_end_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: shuffle_on
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  # 0 off, 1 all, 2 one.
+  - id: repeat_mode
+    type: int
+    restore_value: no
+    initial_value: "0"
   - id: touch_active
     type: bool
     restore_value: no

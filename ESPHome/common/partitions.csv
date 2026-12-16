@@ -1,0 +1,12 @@
+# Custom partition table (esp32: partitions: common/partitions.csv).
+# ESPHome's generated table puts the NVS at 0x70000 (448 KB) — far more than
+# this device needs (Wi-Fi calibration/credentials + two restored globals,
+# a few KB at most). Every NVS byte is carved out of the two OTA app slots,
+# which are the scarcest resource: the 2026.11 built-in sendspin image was
+# 10 KB over the generated 0x7C0000 app size. 64 KB NVS frees 128 KB per
+# app slot with a comfortable margin.
+otadata, data, ota, , 0x2000,
+phy_init, data, phy, , 0x1000,
+app0, app, ota_0, , 0x7E0000,
+app1, app, ota_1, , 0x7E0000,
+nvs, data, nvs, , 0x10000,
