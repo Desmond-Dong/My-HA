@@ -10,6 +10,31 @@
 #include <esp_mac.h>
 #include <esp_system.h>
 
+// ---- 兼容层：ESPHome 2026.x 起 esphome::str_sprintf 被移除，此处提供同签名兜底实现 ----
+// 旧版 ESPHome 仍保留 esphome::str_sprintf 时，未限定调用会优先命中官方实现，本兜底自动闲置。
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+#include <vector>
+[[maybe_unused]] static std::string str_sprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+[[maybe_unused]] static std::string str_sprintf(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  va_list ap2;
+  va_copy(ap2, ap);
+  int n = vsnprintf(nullptr, 0, fmt, ap);
+  va_end(ap);
+  std::string out;
+  if (n > 0) {
+    std::vector<char> buf((size_t) n + 1);
+    vsnprintf(buf.data(), buf.size(), fmt, ap2);
+    out.assign(buf.data(), (size_t) n);
+  }
+  va_end(ap2);
+  return out;
+}
+// ---- 兼容层结束 ----
+
 namespace esphome::ble_debug {
 
 static const char *const TAG = "ble_debug";
