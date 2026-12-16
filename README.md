@@ -28,7 +28,7 @@
 
 | 配置 | 设备 | 说明 |
 | --- | --- | --- |
-| [`m5stack-tab5.yaml`](#m5stack-tab5-中控) | M5Stack Tab5 | HA 触屏中控（详见下节） |
+| `m5stack-tab5.yaml` | M5Stack Tab5 | HA 触屏中控（详见下节） |
 | `tab5-display-test.yaml` | M5Stack Tab5 | 屏幕显示测试 |
 | `m5stack_dial_media_controller_lvgl.yaml` | M5Stack Dial | 旋钮媒体控制器 |
 | `respeaker-xvf3800.yaml` | ReSpeaker XVF3800 | 语音助手 |
