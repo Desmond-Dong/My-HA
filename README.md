@@ -68,7 +68,52 @@
 
 > 注：旧版 `sendspin` / `generic_image` 外部组件已移除 —— ESPHome 2026.11.0 内置的 `sendspin` 组件已覆盖其功能。
 
-## EasyTier 虚拟组网（`easytier` 组件）
+### 组件详解（`ESPHome/components/`）
+
+#### `st7121` — Tab5 显示驱动
+
+M5Stack Tab5（ESP32-P4）MIPI-DSI 面板驱动，封装 ST7121 控制器的初始化序列与时序参数，实现为 ESPHome `display` 平台（基于核心 `mipi` 组件），支持 16/24bit 像素模式、显示旋转与测试卡。仅 ESP32-P4 变体可用。
+
+#### `st7123` — Tab5 触摸驱动
+
+Tab5 触摸屏（ST7123 控制器）的 ESPHome `touchscreen` 平台实现，I2C 通信，把多点触控事件接入 LVGL。
+
+#### `m5_tab5_camera` — Tab5 摄像头
+
+ESP32-P4 摄像头组件（自动加载核心 `camera`）：
+
+- SC202CS 传感器 1280×720（唯一 16:9 模式），PPA 完成旋转（跟随面板姿态，180°/翻转）+ 缩放（stream_size，如 960×540，缩 encoder 像素量提升帧率）
+- 硬件 JPEG 编码，经 ESPHome API 流式推送到 HA（码率受 JPEG 质量与分辨率控制）
+- 自带修正版 SC202CS IPA 调优文件 `sc202cs_default.json`：基于 esphome PR #16944 的实测色准修正（AWB 增益窗口、可用 CCM 矩阵、低亮度阈值、饱和度/gamma），保留官方空间/黑电平标定（LSC/BLC）
+- 暴露帧数 / 失败数 / 请求方数统计（`stat_frames_` 等原子计数，可在 sensor lambda 中读取）
+
+配置项：`resolution` / `jpeg_quality` / `framerate` / `stream_size`。
+
+#### `lyrics_fetcher` — LRCLIB 歌词获取
+
+独立 FreeRTOS 任务做 HTTPS GET 的歌词拉取组件。核心 `http_request` 在主事件循环阻塞读响应，一次 lrclib.net 查询会冻住 LVGL / API / 摄像头 / 音频数秒——本组件把阻塞 I/O 移到专用任务，响应读入 PSRAM，原地挑选最匹配的 `syncedLyrics` 条目，在主循环触发 `on_result`（读 `result_data()`/`result_size()`，全程仅一次 LRC 尺寸的堆拷贝）或 `on_error`（短消息）。Tab5 用它做当前曲目的滚动歌词。
+
+#### `rs485_bridge` — RS485 Web 透传桥
+
+Tab5 板载 SIT3088 收发器（半双工）的 Web 透传：ESP32-P4 UART 原生 RS485 模式，RTS 自动驱动 DE/RE，无需手动拉 DIR。挂在 ESPHome `web_server`（自动加载）同端口下，无额外 HTTP 服务实例：
+
+- `POST /rs485/tx` —— 发送原始字节（body 即总线数据）
+- `GET /rs485/rx` —— 读缓冲（`{n, hex}`，`?raw=1`、`?clear=0`）
+- `GET /rs485/status` —— 配置 + 计数器（JSON）
+- `POST /rs485/config` —— 运行时改 UART 参数（JSON）
+- `GET /rs485/` —— 轮询式控制台页面
+
+⚠️ ESPHome IDF web server 只有在请求带非 form 的 Content-Type 时才把原始 body 递给 handler，`/rs485/tx` 与 `/rs485/config` 必须带 `Content-Type: application/octet-stream`（控制台页面已处理）。
+
+#### `ble_debug` — BLE 调试 Web 控制台
+
+通过 ESPHome 原生 Web 界面做 BLE 调试，功能对标 https://ble.doiot.cn/ ：扫描（名称 / MAC / 信号强度 / 广播服务 UUID，按信号排序）、连接、服务发现、读 / 写 / Notify。基于 `esp32_ble_client` + `esp32_ble_tracker`，通过 text_sensor（状态 / 扫描结果 / 服务列表 / 终端）与 switch（Notify）接入自动化。配套 `ble_debug_tool.yaml` 使用。
+
+#### `pi4ioe5v6408` — I2C GPIO 扩展
+
+PI4IOE5V6408 I2C GPIO 扩展器的 ESPHome `gpio_expander` 平台实现，支持输入/输出模式、上/下拉、反相、中断引脚与复位引脚，用于 Tab5 的外设电源/使能脚扩展。
+
+#### `easytier` — EasyTier 虚拟组网（Mesh VPN 节点）
 
 把上游 [easytier-esp](https://github.com/myqfeng/easytier-esp)（EasyTier 协议的 ESP32 实现）封装为 ESPHome external component，核心源码已 vendor 到组件内（`etcore/`），编译不依赖外部 registry。
 
@@ -76,6 +121,8 @@
 - **HA 直连设备 API**：设备加入 EasyTier 虚拟网后，HA 可经隧道直接访问设备（API / web 页），无需端口暴露
 - **状态与诊断实体**：状态 / 虚拟 IP / peer id / 直连数 / 丢包 / 延迟等 sensor，路由明细（主机名 / 虚拟 IP / 下一跳主机名）text sensor，重启组网 button
 - **默认页内嵌面板**：通过 `web_server` 的 `js_include` 注入设备默认 web 页（实体区下方），含实时状态卡（路由明细表 + 生效配置）、配置表单、重启组网 / 恢复缺省、ping 诊断（ICMP 走虚拟网卡，验证数据面连通）
+
+> 注：旧版 `sendspin` / `generic_image` 外部组件已移除 —— ESPHome 2026.11.0 内置的 `sendspin` 组件已覆盖其功能。
 
 ## 蓝图一键导入
 
